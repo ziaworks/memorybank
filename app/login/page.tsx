@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/auth";
 import { missingAuthVars } from "@/lib/config";
@@ -74,7 +75,12 @@ export default async function LoginPage({
         </section>
       </main>
 
-      <footer className="mt-8 text-lg font-semibold tracking-tight text-peach">MemoryBank</footer>
+      <footer className="mt-8 flex items-center justify-between gap-4">
+        <span className="text-lg font-semibold tracking-tight text-peach">MemoryBank</span>
+        <Link href="/privacy" className="text-sm underline underline-offset-4 hover:text-orange-ink">
+          Privacy Policy
+        </Link>
+      </footer>
     </div>
   );
 }
