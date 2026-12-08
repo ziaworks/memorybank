@@ -28,7 +28,9 @@ function splitName(full?: string | null): [string, string] {
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  providers: [Google],
+  // Always show Google's account chooser. Otherwise signing out and back in
+  // silently returns to the same account.
+  providers: [Google({ authorization: { params: { prompt: "select_account" } } })],
   // Behind Vercel's proxy (including the memorybank.zia.works custom domain).
   trustHost: true,
   session: { strategy: "jwt" },
