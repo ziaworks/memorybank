@@ -30,8 +30,11 @@ export default async function Home() {
     }
   }
 
+  // Don't rely on the session typing: skip missing parts instead of printing "undefined".
   const displayName =
-    `${session.user.firstName} ${session.user.lastName}`.trim() || session.user.email;
+    [session.user.firstName, session.user.lastName]
+      .filter((part): part is string => typeof part === "string" && part.trim() !== "")
+      .join(" ") || session.user.email;
 
   const navBtn =
     "label flex min-h-11 items-center whitespace-nowrap border-2 border-orange px-4 py-2 transition hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-ink";
