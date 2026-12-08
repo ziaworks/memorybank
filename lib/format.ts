@@ -10,12 +10,3 @@ export function formatBytes(bytes: number | null | undefined): string {
   }
   return `${n >= 100 ? n.toFixed(0) : n.toFixed(1)} ${units[i]}`;
 }
-
-export function formatDate(iso: string): string {
-  if (!iso) return "";
-  return new Date(iso).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}

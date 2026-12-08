@@ -36,8 +36,14 @@ export function isDriveConfigured(): boolean {
   );
 }
 
-/** OAuth client acting as the Drive owner account (refresh-token based). */
+let ownerClient: InstanceType<typeof gauth.OAuth2> | null = null;
+
+/**
+ * OAuth client acting as the Drive owner account (refresh-token based).
+ * Reused so its access token is too: a page of thumbnails is many requests.
+ */
 export function ownerAuth() {
+  if (ownerClient) return ownerClient;
   const client = new gauth.OAuth2(
     requireEnv("AUTH_GOOGLE_ID"),
     requireEnv("AUTH_GOOGLE_SECRET"),
@@ -45,6 +51,7 @@ export function ownerAuth() {
   client.setCredentials({
     refresh_token: requireEnv("DRIVE_OWNER_REFRESH_TOKEN"),
   });
+  ownerClient = client;
   return client;
 }
 
@@ -261,27 +268,86 @@ export type DriveFileInfo = {
   name: string;
   mimeType: string;
   size: number | null;
-  createdTime: string;
+  hasThumbnail: boolean;
 };
 
+/** Every file in the folder, newest first. The page splits them up. */
 export async function listUserFiles(folderId: string): Promise<DriveFileInfo[]> {
   const drive = driveClient();
-  const res = await drive.files.list({
-    q: `'${q(folderId)}' in parents and trashed=false`,
-    fields: "files(id,name,mimeType,size,createdTime)",
-    orderBy: "createdTime desc",
-    pageSize: 100,
-    spaces: "drive",
+  const files: DriveFileInfo[] = [];
+  let pageToken: string | undefined;
+  do {
+    const res = await drive.files.list({
+      q: `'${q(folderId)}' in parents and mimeType!='${FOLDER_MIME}' and trashed=false`,
+      fields: "nextPageToken,files(id,name,mimeType,size,hasThumbnail)",
+      orderBy: "createdTime desc",
+      pageSize: 1000,
+      pageToken,
+      spaces: "drive",
+      supportsAllDrives: true,
+      includeItemsFromAllDrives: true,
+    });
+    for (const f of res.data.files ?? []) {
+      files.push({
+        id: f.id!,
+        name: f.name ?? "Untitled",
+        mimeType: f.mimeType ?? "application/octet-stream",
+        size: f.size ? Number(f.size) : null,
+        hasThumbnail: Boolean(f.hasThumbnail),
+      });
+    }
+    pageToken = res.data.nextPageToken ?? undefined;
+  } while (pageToken);
+  return files;
+}
+
+/**
+ * The file, only if it sits directly in `folderId`. Every per-file action goes
+ * through this: the owner account can reach everyone's files, a user must not.
+ */
+async function findFileInFolder(folderId: string, fileId: string) {
+  if (!/^[\w-]+$/.test(fileId)) return null;
+  try {
+    const { data } = await driveClient().files.get({
+      fileId,
+      fields: "id,mimeType,parents,trashed,thumbnailLink",
+      supportsAllDrives: true,
+    });
+    const ok =
+      !data.trashed && data.mimeType !== FOLDER_MIME && data.parents?.includes(folderId);
+    return ok ? data : null;
+  } catch (err) {
+    if ((err as { code?: number | string }).code == 404) return null;
+    throw err;
+  }
+}
+
+/** Moves a file to the Drive trash (recoverable). False if it is not theirs. */
+export async function trashUserFile(folderId: string, fileId: string): Promise<boolean> {
+  if (!(await findFileInFolder(folderId, fileId))) return false;
+  await driveClient().files.update({
+    fileId,
+    requestBody: { trashed: true },
+    fields: "id",
     supportsAllDrives: true,
-    includeItemsFromAllDrives: true,
   });
-  return (res.data.files ?? []).map((f) => ({
-    id: f.id!,
-    name: f.name ?? "Untitled",
-    mimeType: f.mimeType ?? "application/octet-stream",
-    size: f.size ? Number(f.size) : null,
-    createdTime: f.createdTime ?? "",
-  }));
+  return true;
+}
+
+/** Drive's preview image for one of the user's files, or null if there is none. */
+export async function fetchThumbnail(folderId: string, fileId: string) {
+  const file = await findFileInFolder(folderId, fileId);
+  if (!file?.thumbnailLink) return null;
+  const url = new URL(file.thumbnailLink);
+  // The request carries the owner's token, so it only ever goes to Google.
+  if (url.protocol !== "https:" || !/\.(googleusercontent|google)\.com$/.test(url.hostname)) {
+    return null;
+  }
+  const { token } = await ownerAuth().getAccessToken();
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  const type = res.headers.get("content-type") ?? "";
+  if (!res.ok || !res.body || !type.startsWith("image/")) return null;
+  return { body: res.body, type };
 }
 
 /**
