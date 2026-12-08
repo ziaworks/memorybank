@@ -17,7 +17,7 @@ MemoryBank/                      <- DRIVE_ROOT_FOLDER_ID
   MemoryBank_User_Database       <- Google Sheet, updated by the admin page
 ```
 
-- **Admin page (`/admin`)**: only emails listed in `ADMIN_EMAILS` can open it. The admin enters first name, last name, Google email and picks 1 of the Story folders. That creates `Story_N/First Last`, and adds or updates a row in the sheet.
+- **Admin page (`/admin`)**: only admins can open it. `arlo@preacher.co` and `jkbarlow@gmail.com` are built in (`lib/admin.ts`); add more with the `ADMIN_EMAILS` env var. The admin enters first name, last name, Google email and picks 1 of the Story folders. That creates `Story_N/First Last`, and adds or updates a row in the sheet.
 - **Moving someone**: pick a different Story for an assigned person (or assign the same email again). Their folder and files move with them.
 - **Remove access**: the person can no longer sign in to upload. Their folder and files stay in Drive, and the sheet row is marked `Removed`.
 - **Users**: sign in with the Google account the admin entered. If that email has not been assigned, they see a "not set up yet" page and cannot upload or list files.

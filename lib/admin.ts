@@ -1,12 +1,15 @@
 import "server-only";
 import { auth } from "@/auth";
 
-/** Admin emails come from ADMIN_EMAILS (comma or space separated). */
+/** Built-in admins. More can be added with the ADMIN_EMAILS env var (comma separated). */
+const DEFAULT_ADMINS = ["arlo@preacher.co", "jkbarlow@gmail.com"];
+
 export function adminEmails(): string[] {
-  return (process.env.ADMIN_EMAILS ?? "")
+  const fromEnv = (process.env.ADMIN_EMAILS ?? "")
     .split(/[\s,;]+/)
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
+  return [...new Set([...DEFAULT_ADMINS, ...fromEnv])];
 }
 
 export function isAdminEmail(email?: string | null): boolean {
