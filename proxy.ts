@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import { isAuthConfigured } from "@/lib/config";
 
 // Pages anyone may read. Google requires the privacy policy to be public.
-const PUBLIC_PATHS = ["/login", "/privacy"];
+const PUBLIC_PATHS = ["/login", "/login/email", "/login/email/verify", "/privacy"];
 
 // Fast redirect for signed-out visitors. Pages and API routes also verify the
 // session themselves, so this is a convenience layer, not the only guard.

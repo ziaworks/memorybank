@@ -43,11 +43,15 @@ export default async function Home() {
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-2*clamp(8px,1.4vw,16px))] w-full max-w-6xl flex-col px-5 py-6 sm:px-8 sm:py-8">
-      <header className="flex items-start justify-between gap-4">
-        <h1 className="title text-[clamp(2.4rem,7vw,4.5rem)] leading-[1.02]">
-          See what memories can do.
-        </h1>
-        <nav className="flex shrink-0 flex-wrap items-center justify-end gap-2 pt-1 sm:pt-3">
+      {/* Narrow screens put the buttons above, so the headline gets the full width. */}
+      <header className="flex flex-col-reverse gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
+        {/* Sized from this box's width (cqw) so the headline always fits on one line. */}
+        <div className="@container min-w-0 lg:flex-1">
+          <h1 className="title whitespace-nowrap text-[length:min(4.5rem,8.1cqw)] leading-[1.15]">
+            See what memories can do.
+          </h1>
+        </div>
+        <nav className="flex shrink-0 flex-wrap items-center justify-end gap-2 lg:pt-3">
           {admin && (
             <Link href="/admin" className={navBtn}>
               Admin
@@ -106,7 +110,9 @@ export default async function Home() {
         )}
       </main>
 
-      <footer className="mt-8 text-lg font-semibold tracking-tight text-peach">MemoryBank</footer>
+      <footer className="mt-8 text-center text-lg font-semibold tracking-tight text-peach">
+        MemoryBank
+      </footer>
     </div>
   );
 }

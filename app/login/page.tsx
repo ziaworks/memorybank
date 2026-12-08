@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/auth";
-import { missingAuthVars } from "@/lib/config";
+import { isEmailSignInConfigured, missingAuthVars } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
@@ -23,11 +23,10 @@ export default async function LoginPage({
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-2*clamp(8px,1.4vw,16px))] w-full max-w-6xl flex-col px-5 py-6 sm:px-8 sm:py-8">
-      <header>
-        <h1 className="title text-[clamp(3rem,10vw,7rem)] leading-[1]">
-          See what
-          <br />
-          memories can do.
+      {/* Sized from this box's width (cqw) so the headline always fits on one line. */}
+      <header className="@container">
+        <h1 className="title whitespace-nowrap text-[length:min(7rem,8.1cqw)] leading-[1.15]">
+          See what memories can do.
         </h1>
       </header>
 
@@ -46,6 +45,19 @@ export default async function LoginPage({
                 check back soon.
               </p>
             ) : (
+            <>
+            {isEmailSignInConfigured() && (
+              <Link
+                href="/login/email"
+                className="mb-3 flex min-h-12 w-full items-center justify-center gap-3 border-2 border-orange bg-cream px-5 py-3 text-base font-semibold text-orange-ink transition hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-ink"
+              >
+                <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="5" width="18" height="14" rx="2" />
+                  <path d="m3 7 9 6 9-6" />
+                </svg>
+                Sign in with email
+              </Link>
+            )}
             <form
               action={async () => {
                 "use server";
@@ -65,6 +77,7 @@ export default async function LoginPage({
                 Sign in with Google
               </button>
             </form>
+            </>
             )}
             {configured && error && (
               <p role="alert" className="mt-4 text-sm text-danger">
@@ -75,9 +88,13 @@ export default async function LoginPage({
         </section>
       </main>
 
-      <footer className="mt-8 flex items-center justify-between gap-4">
+      <footer className="mt-8 flex flex-col items-center">
         <span className="text-lg font-semibold tracking-tight text-peach">MemoryBank</span>
-        <Link href="/privacy" className="text-sm underline underline-offset-4 hover:text-orange-ink">
+        {/* 7px: half the old size. The padding keeps it easy enough to tap. */}
+        <Link
+          href="/privacy"
+          className="px-3 py-2 text-[0.4375rem] underline underline-offset-2 hover:text-orange-ink"
+        >
           Privacy Policy
         </Link>
       </footer>

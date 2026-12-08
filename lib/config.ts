@@ -11,3 +11,8 @@ export function missingAuthVars(): string[] {
 export function isAuthConfigured(): boolean {
   return missingAuthVars().length === 0;
 }
+
+/** "Sign in with email" is only offered once there is a way to send the link. */
+export function isEmailSignInConfigured(): boolean {
+  return isAuthConfigured() && Boolean(process.env.RESEND_API_KEY);
+}

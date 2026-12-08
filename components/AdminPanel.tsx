@@ -154,7 +154,7 @@ export default function AdminPanel({
           </div>
           <div>
             <label htmlFor="email" className="label mb-1 block">
-              Google account email
+              Sign-in email
             </label>
             <input
               id="email"
@@ -163,7 +163,7 @@ export default function AdminPanel({
               className={field}
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
-              placeholder="name@gmail.com"
+              placeholder="name@example.com"
               autoComplete="off"
               required
             />

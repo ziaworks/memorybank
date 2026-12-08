@@ -40,6 +40,10 @@ export default function PrivacyPage() {
               profile picture. We never see your Google password.
             </li>
             <li>
+              <strong>If you sign in with email instead</strong>: the first name, last name and
+              email address you type. Resend, an email service, delivers your sign-in link.
+            </li>
+            <li>
               <strong>Your folder assignment</strong>: your first name, last name, email address,
               the Story you are assigned to, and when and by whom that was last changed.
             </li>
@@ -118,7 +122,7 @@ export default function PrivacyPage() {
         </Section>
       </main>
 
-      <footer className="mt-10 flex items-center justify-between gap-4">
+      <footer className="mt-10 flex flex-col items-center gap-3">
         <Link href="/login" className={link}>
           Back to sign in
         </Link>

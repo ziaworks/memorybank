@@ -78,7 +78,9 @@ export default async function AdminPage() {
         )}
       </main>
 
-      <footer className="mt-8 text-lg font-semibold tracking-tight text-peach">MemoryBank</footer>
+      <footer className="mt-8 text-center text-lg font-semibold tracking-tight text-peach">
+        MemoryBank
+      </footer>
     </div>
   );
 }
