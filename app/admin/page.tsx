@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth, signOut } from "@/auth";
 import AdminPanel from "@/components/AdminPanel";
 import { isAdminEmail } from "@/lib/admin";
+import { isAuthConfigured } from "@/lib/config";
 import { isDriveConfigured, listAssignments, listStories, type Assignment, type Story } from "@/lib/drive";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Admin · MemoryBank" };
 
 export default async function AdminPage() {
+  if (!isAuthConfigured()) redirect("/login");
   const session = await auth();
   if (!session?.user?.email) redirect("/login");
   if (!isAdminEmail(session.user.email)) redirect("/");

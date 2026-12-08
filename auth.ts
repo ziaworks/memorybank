@@ -29,6 +29,8 @@ function splitName(full?: string | null): [string, string] {
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [Google],
+  // Behind Vercel's proxy (including the memorybank.zia.works custom domain).
+  trustHost: true,
   session: { strategy: "jwt" },
   pages: { signIn: "/login" },
   callbacks: {

@@ -3,12 +3,14 @@ import { redirect } from "next/navigation";
 import { auth, signOut } from "@/auth";
 import UploadPanel from "@/components/UploadPanel";
 import { isAdminEmail } from "@/lib/admin";
+import { isAuthConfigured } from "@/lib/config";
 import { isDriveConfigured } from "@/lib/drive";
 import { getUserContext } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
+  if (!isAuthConfigured()) redirect("/login");
   const session = await auth();
   if (!session?.user?.email) redirect("/login");
 

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/auth";
+import { missingAuthVars } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
@@ -8,8 +9,15 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  const session = await auth();
-  if (session?.user?.email) redirect("/");
+  const missing = missingAuthVars();
+  if (missing.length > 0) {
+    console.error(`[login] sign-in is not configured; missing: ${missing.join(", ")}`);
+  }
+  const configured = missing.length === 0;
+  if (configured) {
+    const session = await auth();
+    if (session?.user?.email) redirect("/");
+  }
   const { error } = await searchParams;
 
   return (
@@ -31,6 +39,12 @@ export default async function LoginPage({
         <section className="panel">
           <h2 className="panel-head font-medium">Sign in</h2>
           <div className="p-5 sm:p-6">
+            {!configured ? (
+              <p role="alert" className="text-base leading-relaxed text-danger">
+                Sign-in is not set up yet. The site owner needs to finish configuring it. Please
+                check back soon.
+              </p>
+            ) : (
             <form
               action={async () => {
                 "use server";
@@ -50,7 +64,8 @@ export default async function LoginPage({
                 Sign in with Google
               </button>
             </form>
-            {error && (
+            )}
+            {configured && error && (
               <p role="alert" className="mt-4 text-sm text-danger">
                 Sign-in did not complete. Please try again.
               </p>
