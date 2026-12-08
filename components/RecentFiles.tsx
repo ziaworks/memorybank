@@ -142,13 +142,20 @@ export default function RecentFiles({
       {shown.length > 0 && (
         <ul className="divide-y-2 divide-orange/40 border-2 border-orange">
           {shown.map((f) => (
-            <li key={f.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+            // One line per file: picture, name over size, delete. Only the confirm step wraps.
+            <li
+              key={f.id}
+              className={`flex items-center gap-3 px-3 py-2 text-sm ${confirmingId === f.id ? "flex-wrap" : ""}`}
+            >
               <Thumbnail file={f} />
-              <span className="min-w-0 flex-1 basis-32 truncate font-medium" title={f.name}>
-                {f.name}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium" title={f.name}>
+                  {f.name}
+                </span>
+                <span className="block text-xs text-ink/70">{formatBytes(f.size)}</span>
               </span>
               {confirmingId === f.id ? (
-                <span className="ml-auto flex items-center gap-2">
+                <span className="flex w-full items-center justify-end gap-2 sm:w-auto">
                   <span className="text-xs font-bold text-danger">Delete this file?</span>
                   <button
                     type="button"
@@ -168,24 +175,21 @@ export default function RecentFiles({
                   </button>
                 </span>
               ) : (
-                <>
-                  <span className="shrink-0 text-xs text-ink/70">{formatBytes(f.size)}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setConfirmingId(f.id);
-                      setDeleteError(null);
-                    }}
-                    disabled={deletingId !== null}
-                    aria-label={`Delete ${f.name}`}
-                    title="Delete"
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center text-orange-ink enabled:hover:bg-tint enabled:hover:text-danger ${focusRing}`}
-                  >
-                    <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
-                    </svg>
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmingId(f.id);
+                    setDeleteError(null);
+                  }}
+                  disabled={deletingId !== null}
+                  aria-label={`Delete ${f.name}`}
+                  title="Delete"
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center text-orange-ink enabled:hover:bg-tint enabled:hover:text-danger ${focusRing}`}
+                >
+                  <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+                  </svg>
+                </button>
               )}
             </li>
           ))}

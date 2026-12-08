@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import PageShell from "@/components/PageShell";
 import { isEmailSignInConfigured } from "@/lib/config";
 import {
   allowSend,
@@ -67,13 +68,13 @@ export default async function EmailSignInPage({
   const { error, sent } = await searchParams;
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-2*clamp(8px,1.4vw,16px))] w-full max-w-6xl flex-col px-5 py-6 sm:px-8 sm:py-8">
-      <main className="mx-auto w-full max-w-md flex-1">
+    <PageShell centered>
+      <main className="mx-auto w-full max-w-md">
         <section className="panel">
           <h1 className="panel-head font-medium">Sign in with email</h1>
           <div className="p-5 sm:p-6">
             {sent ? (
-              <div className="space-y-3 text-base leading-relaxed" role="status">
+              <div className="space-y-3 text-center text-base leading-relaxed" role="status">
                 <p className="label">Check your email.</p>
                 <p>
                   We sent you a sign-in link. It works for {LINK_MINUTES} minutes. If you do not see
@@ -103,11 +104,11 @@ export default async function EmailSignInPage({
               </form>
             )}
             {error && ERRORS[error] && (
-              <p role="alert" className="mt-4 text-sm text-danger">
+              <p role="alert" className="mt-4 text-center text-sm text-danger">
                 {ERRORS[error]}
               </p>
             )}
-            <p className="mt-5 text-sm">
+            <p className="mt-5 text-center text-sm">
               <Link href="/login" className="underline underline-offset-4 hover:text-orange-ink">
                 Back to sign in
               </Link>
@@ -115,10 +116,6 @@ export default async function EmailSignInPage({
           </div>
         </section>
       </main>
-
-      <footer className="mt-8 text-center text-lg font-semibold tracking-tight text-peach">
-        MemoryBank
-      </footer>
-    </div>
+    </PageShell>
   );
 }

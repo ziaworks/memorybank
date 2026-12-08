@@ -44,7 +44,9 @@ export default function UploadPanel() {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+    // grid-cols-1 keeps long file names from widening the column past the screen. On wide
+    // screens "Your folder" stretches to match the left panel, which keeps its own height.
+    <div className="mx-auto grid w-full max-w-xl grid-cols-1 gap-6 lg:max-w-none lg:grid-cols-2">
       <input
         ref={inputRef}
         type="file"
@@ -59,7 +61,7 @@ export default function UploadPanel() {
         }}
       />
 
-      <section className="panel" aria-labelledby="add-heading">
+      <section className="panel lg:self-start" aria-labelledby="add-heading">
         <h2 id="add-heading" className="panel-head font-medium">
           Add your memories
         </h2>

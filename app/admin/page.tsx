@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth, signOut } from "@/auth";
 import AdminPanel from "@/components/AdminPanel";
+import PageShell, { navButton } from "@/components/PageShell";
 import { isAdminEmail } from "@/lib/admin";
 import { isAuthConfigured } from "@/lib/config";
 import { isDriveConfigured, listAssignments, listStories, type Assignment, type Story } from "@/lib/drive";
@@ -37,14 +38,10 @@ export default async function AdminPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-2*clamp(8px,1.4vw,16px))] w-full max-w-6xl flex-col px-5 py-6 sm:px-8 sm:py-8">
-      <header className="flex items-start justify-between gap-4">
-        <h1 className="title text-[clamp(2.4rem,7vw,4.5rem)] leading-[1.02]">Assign users.</h1>
-        <nav className="flex shrink-0 flex-wrap items-center justify-end gap-2 pt-1 sm:pt-3">
-          <Link
-            href="/"
-            className="label flex min-h-11 items-center whitespace-nowrap border-2 border-orange px-4 py-2 transition hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-ink"
-          >
+    <PageShell>
+      <header className="flex flex-col items-center text-center">
+        <nav className="flex flex-wrap justify-center gap-3">
+          <Link href="/" className={navButton}>
             Uploads
           </Link>
           <form
@@ -53,34 +50,27 @@ export default async function AdminPage() {
               await signOut({ redirectTo: "/login" });
             }}
           >
-            <button
-              type="submit"
-              className="label min-h-11 whitespace-nowrap border-2 border-orange px-4 py-2 transition hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-ink"
-            >
+            <button type="submit" className={navButton}>
               Sign out
             </button>
           </form>
         </nav>
+        <h1 className="title mt-5 text-[clamp(2.4rem,7vw,4.5rem)] leading-[1.2]">Assign Users</h1>
+        <p className="mt-3 max-w-2xl text-balance text-base leading-relaxed sm:text-lg">
+          Choose which Story folder each person belongs to. People you have not assigned cannot add
+          anything when they sign in.
+        </p>
       </header>
 
-      <p className="mt-4 max-w-3xl text-base leading-relaxed sm:text-lg">
-        Choose which Story folder each person belongs to. People you have not assigned cannot add
-        anything when they sign in.
-      </p>
-
-      <main className="mt-6 flex-1 sm:mt-8">
+      <main className="mt-6 sm:mt-8">
         {setupError ? (
-          <div role="alert" className="panel p-6 text-danger">
+          <div role="alert" className="panel mx-auto max-w-xl p-6 text-center text-danger">
             {setupError}
           </div>
         ) : (
           <AdminPanel stories={stories} assignments={assignments} />
         )}
       </main>
-
-      <footer className="mt-8 text-center text-lg font-semibold tracking-tight text-peach">
-        MemoryBank
-      </footer>
-    </div>
+    </PageShell>
   );
 }

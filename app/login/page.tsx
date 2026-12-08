@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/auth";
+import Headline from "@/components/Headline";
+import PageShell from "@/components/PageShell";
 import { isEmailSignInConfigured, missingAuthVars } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
@@ -22,20 +24,27 @@ export default async function LoginPage({
   const { error } = await searchParams;
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-2*clamp(8px,1.4vw,16px))] w-full max-w-6xl flex-col px-5 py-6 sm:px-8 sm:py-8">
-      {/* Sized from this box's width (cqw) so the headline always fits on one line. */}
-      <header className="@container">
-        <h1 className="title whitespace-nowrap text-[length:min(7rem,8.1cqw)] leading-[1.15]">
-          See what memories can do.
-        </h1>
+    <PageShell
+      centered
+      belowLogo={
+        // 7px: half the old size. The padding keeps it easy enough to tap.
+        <Link
+          href="/privacy"
+          className="px-3 py-2 text-[0.4375rem] underline underline-offset-2 hover:text-orange-ink"
+        >
+          Privacy Policy
+        </Link>
+      }
+    >
+      <header className="text-center">
+        <Headline size="hero" />
+        <p className="mx-auto mt-4 max-w-xl text-balance text-base leading-relaxed sm:text-lg">
+          MemoryBank is a place to share the photos, videos and files that hold your memories. Sign
+          in and you will get a private folder with your name on it.
+        </p>
       </header>
 
-      <p className="mt-5 max-w-2xl text-base leading-relaxed sm:text-lg">
-        MemoryBank is a place to share the photos, videos and files that hold your memories.
-        Sign in and you will get a private folder with your name on it.
-      </p>
-
-      <main className="mt-8 w-full max-w-md flex-1">
+      <main className="mx-auto mt-8 w-full max-w-md">
         <section className="panel">
           <h2 className="panel-head font-medium">Sign in</h2>
           <div className="p-5 sm:p-6">
@@ -87,17 +96,6 @@ export default async function LoginPage({
           </div>
         </section>
       </main>
-
-      <footer className="mt-8 flex flex-col items-center">
-        <span className="text-lg font-semibold tracking-tight text-peach">MemoryBank</span>
-        {/* 7px: half the old size. The padding keeps it easy enough to tap. */}
-        <Link
-          href="/privacy"
-          className="px-3 py-2 text-[0.4375rem] underline underline-offset-2 hover:text-orange-ink"
-        >
-          Privacy Policy
-        </Link>
-      </footer>
-    </div>
+    </PageShell>
   );
 }

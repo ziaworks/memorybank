@@ -118,8 +118,8 @@ export default function AdminPanel({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start">
-      <section className="panel" aria-labelledby="assign-heading">
+    <div className="mx-auto grid w-full max-w-xl grid-cols-1 gap-6 lg:max-w-none lg:grid-cols-2">
+      <section className="panel lg:self-start" aria-labelledby="assign-heading">
         <h2 id="assign-heading" className="panel-head font-medium">
           Assign a user
         </h2>
@@ -196,7 +196,7 @@ export default function AdminPanel({
           >
             {busy ? "Assigning…" : "Assign user"}
           </button>
-          <p className="text-sm leading-relaxed text-ink/80">
+          <p className="text-center text-sm leading-relaxed text-ink/80">
             A folder named with their first and last name is created inside the chosen Story.
             Assigning an email that already exists moves their folder to the new Story.
           </p>
@@ -220,8 +220,8 @@ export default function AdminPanel({
         <div className="p-4 sm:p-5" aria-busy={pending}>
           {assignments.length === 0 ? (
             <p className="text-base leading-relaxed">
-              No one is assigned yet. Add a user on the left and they can sign in with that Google
-              account.
+              No one is assigned yet. Add a user and they can sign in with that email
+              address.
             </p>
           ) : (
             <ul className="space-y-3">
@@ -236,7 +236,7 @@ export default function AdminPanel({
                       type="button"
                       onClick={() => remove(a)}
                       disabled={rowBusy === a.email}
-                      className="label min-h-11 px-2 text-sm hover:underline focus-visible:outline-2 focus-visible:outline-orange-ink disabled:opacity-50"
+                      className="label -mx-2 min-h-11 px-2 text-sm hover:underline focus-visible:outline-2 focus-visible:outline-orange-ink disabled:opacity-50"
                     >
                       Remove access
                     </button>

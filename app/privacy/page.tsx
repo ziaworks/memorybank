@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import PageShell from "@/components/PageShell";
 
 export const metadata: Metadata = {
   title: "Privacy Policy | MemoryBank",
@@ -22,11 +23,14 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default function PrivacyPage() {
   return (
-    <div className="mx-auto w-full max-w-3xl px-5 py-6 sm:px-8 sm:py-8">
-      <h1 className="title text-[clamp(2.4rem,7vw,4rem)] leading-[1.05]">Privacy Policy</h1>
-      <p className="mt-3 text-sm">Last updated {UPDATED}</p>
+    <PageShell>
+      <header className="text-center">
+        <h1 className="title text-[clamp(2.4rem,7vw,4rem)] leading-[1.2]">Privacy Policy</h1>
+        <p className="mt-2 text-sm">Last updated {UPDATED}</p>
+      </header>
 
-      <main className="mt-8 space-y-8 text-base leading-relaxed">
+      {/* The column is centered; long text stays left-aligned so it is easy to read. */}
+      <main className="mx-auto mt-8 w-full max-w-2xl space-y-8 text-base leading-relaxed [overflow-wrap:anywhere]">
         <p>
           MemoryBank is an invite-only site, run by ZiaWorks, where invited people share the photos,
           videos and files that hold their memories. This page explains what we collect and what we
@@ -122,12 +126,11 @@ export default function PrivacyPage() {
         </Section>
       </main>
 
-      <footer className="mt-10 flex flex-col items-center gap-3">
+      <p className="mt-10 text-center">
         <Link href="/login" className={link}>
           Back to sign in
         </Link>
-        <span className="text-lg font-semibold tracking-tight text-peach">MemoryBank</span>
-      </footer>
-    </div>
+      </p>
+    </PageShell>
   );
 }

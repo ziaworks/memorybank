@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthError } from "next-auth";
 import { signIn } from "@/auth";
+import PageShell from "@/components/PageShell";
 import { isAuthConfigured } from "@/lib/config";
 import { readLinkToken } from "@/lib/emailLink";
 
@@ -39,11 +40,11 @@ export default async function VerifyPage({
   if (!who) redirect("/login/email?error=link");
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-2*clamp(8px,1.4vw,16px))] w-full max-w-6xl flex-col px-5 py-6 sm:px-8 sm:py-8">
-      <main className="mx-auto w-full max-w-md flex-1">
+    <PageShell centered>
+      <main className="mx-auto w-full max-w-md">
         <section className="panel">
           <h1 className="panel-head font-medium">Finish signing in</h1>
-          <form action={finish} className="space-y-4 p-5 sm:p-6">
+          <form action={finish} className="space-y-4 p-5 text-center sm:p-6">
             <p className="text-base leading-relaxed">
               Sign in as <strong className="break-all">{who.email}</strong>?
             </p>
@@ -62,10 +63,6 @@ export default async function VerifyPage({
           </form>
         </section>
       </main>
-
-      <footer className="mt-8 text-center text-lg font-semibold tracking-tight text-peach">
-        MemoryBank
-      </footer>
-    </div>
+    </PageShell>
   );
 }

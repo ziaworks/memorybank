@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth, signOut } from "@/auth";
+import Headline from "@/components/Headline";
+import PageShell, { navButton } from "@/components/PageShell";
 import UploadPanel from "@/components/UploadPanel";
 import { isAdminEmail } from "@/lib/admin";
 import { isAuthConfigured } from "@/lib/config";
@@ -38,22 +40,12 @@ export default async function Home() {
       .filter((part): part is string => typeof part === "string" && part.trim() !== "")
       .join(" ") || session.user.email;
 
-  const navBtn =
-    "label flex min-h-11 items-center whitespace-nowrap border-2 border-orange px-4 py-2 transition hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-ink";
-
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-2*clamp(8px,1.4vw,16px))] w-full max-w-6xl flex-col px-5 py-6 sm:px-8 sm:py-8">
-      {/* Narrow screens put the buttons above, so the headline gets the full width. */}
-      <header className="flex flex-col-reverse gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
-        {/* Sized from this box's width (cqw) so the headline always fits on one line. */}
-        <div className="@container min-w-0 lg:flex-1">
-          <h1 className="title whitespace-nowrap text-[length:min(4.5rem,8.1cqw)] leading-[1.15]">
-            See what memories can do.
-          </h1>
-        </div>
-        <nav className="flex shrink-0 flex-wrap items-center justify-end gap-2 lg:pt-3">
+    <PageShell>
+      <header className="flex flex-col items-center text-center">
+        <nav className="flex flex-wrap justify-center gap-3">
           {admin && (
-            <Link href="/admin" className={navBtn}>
+            <Link href="/admin" className={navButton}>
               Admin
             </Link>
           )}
@@ -63,32 +55,34 @@ export default async function Home() {
               await signOut({ redirectTo: "/login" });
             }}
           >
-            <button type="submit" className={navBtn}>
+            <button type="submit" className={navButton}>
               Sign out
             </button>
           </form>
         </nav>
+        <div className="mt-5 w-full">
+          <Headline size="page" />
+        </div>
+        <p className="mt-3 max-w-2xl text-balance text-base leading-relaxed [overflow-wrap:anywhere] sm:text-lg">
+          Welcome, <strong>{displayName}</strong>.{" "}
+          {folderName ? (
+            <>
+              Add the photos, videos and files that matter to you. Everything lands safely in your
+              own folder, <em>{folderName}</em>.
+            </>
+          ) : null}
+        </p>
       </header>
 
-      <p className="mt-4 max-w-3xl text-base leading-relaxed sm:text-lg">
-        Welcome, <strong>{displayName}</strong>.{" "}
-        {folderName ? (
-          <>
-            Add the photos, videos and files that matter to you. Everything lands safely in your
-            own folder, <em>{folderName}</em>.
-          </>
-        ) : null}
-      </p>
-
-      <main className="mt-6 flex-1 sm:mt-8">
+      <main className="mt-6 sm:mt-8">
         {setupError ? (
-          <div role="alert" className="panel p-6 text-danger">
+          <div role="alert" className="panel mx-auto max-w-xl p-6 text-center text-danger">
             {setupError}
           </div>
         ) : notAssigned ? (
-          <section className="panel max-w-xl">
+          <section className="panel mx-auto max-w-xl">
             <h2 className="panel-head font-medium">Almost there</h2>
-            <div className="space-y-3 p-5 text-base leading-relaxed">
+            <div className="space-y-3 p-5 text-center text-base leading-relaxed [overflow-wrap:anywhere] sm:p-6">
               <p>
                 Your account (<strong>{session.user.email}</strong>) has not been set up for a
                 folder yet, so uploading is turned off.
@@ -109,10 +103,6 @@ export default async function Home() {
           <UploadPanel />
         )}
       </main>
-
-      <footer className="mt-8 text-center text-lg font-semibold tracking-tight text-peach">
-        MemoryBank
-      </footer>
-    </div>
+    </PageShell>
   );
 }

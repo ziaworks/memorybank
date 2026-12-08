@@ -46,9 +46,15 @@ body {
 
 /* The deck's thick orange frame around every page. */
 .frame {
+  --frame: clamp(8px, 1.4vw, 16px);
   min-height: 100dvh;
-  border: clamp(8px, 1.4vw, 16px) solid var(--orange);
+  border: var(--frame) solid var(--orange);
   background: var(--cream);
+}
+
+/* Fills the frame exactly, so the footer sits at the bottom without a scrollbar. */
+.page-shell {
+  min-height: calc(100dvh - 2 * var(--frame));
 }
 
 .title {
