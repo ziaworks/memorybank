@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+/*
+  Palette and type taken from page 4 ("Deliverables & Intention") of the deck:
+  cream page inside a thick orange frame, bold-italic Lora headlines in orange,
+  burnt-orange table-header bars with dark olive borders, black Lora body text.
+*/
+:root {
+  --cream: #f7f6ef;
+  --orange: #f17336; /* frame, titles, outlines */
+  --orange-deep: #e2623a; /* table-header bars */
+  --orange-ink: #c24a18; /* small orange text (AA contrast on cream) */
+  --brown: #4d4222; /* header-bar outline */
+  --ink: #141414; /* body text */
+  --peach: #f4ac8c; /* footer wordmark */
+  --tint: #fce6da; /* hover / drag highlight */
+  --danger: #9c1c1c;
+}
+
+@theme inline {
+  --color-cream: var(--cream);
+  --color-orange: var(--orange);
+  --color-orange-deep: var(--orange-deep);
+  --color-orange-ink: var(--orange-ink);
+  --color-brown: var(--brown);
+  --color-ink: var(--ink);
+  --color-peach: var(--peach);
+  --color-tint: var(--tint);
+  --color-danger: var(--danger);
+  --font-serif: var(--font-lora), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-lora), Georgia, serif;
+}
+
+html {
+  background: var(--orange);
+  color: var(--ink);
+  color-scheme: light;
+}
+
+body {
+  font-family: var(--font-lora), Georgia, serif;
+  background: var(--orange);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* The deck's thick orange frame around every page. */
+.frame {
+  min-height: 100dvh;
+  border: clamp(8px, 1.4vw, 16px) solid var(--orange);
+  background: var(--cream);
+}
+
+.title {
+  font-family: var(--font-lora), Georgia, serif;
+  font-weight: 700;
+  font-style: italic;
+  color: var(--orange);
+  letter-spacing: -0.01em;
+}
+
+/* Bold-italic orange sub-heads, like "Memory Films:" in the deck. */
+.label {
+  font-weight: 700;
+  font-style: italic;
+  color: var(--orange-ink);
+  font-size: 1rem;
+}
+
+/* "Table" panel: burnt-orange header bar over an orange-outlined cell. */
+.panel {
+  border: 2px solid var(--orange);
+  background: var(--cream);
+}
+
+.panel-head {
+  background: var(--orange-deep);
+  border: 2px solid var(--brown);
+  margin: -2px -2px 0;
+  padding: 0.7rem 1rem;
+  text-align: center;
+  color: var(--ink);
+  font-size: clamp(1.05rem, 2.4vw, 1.3rem);
+}
+
+@keyframes indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.indeterminate {
+  width: 40%;
+  animation: indeterminate 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indeterminate {
+    animation: none;
+    width: 100%;
+    opacity: 0.6;
+  }
+}
