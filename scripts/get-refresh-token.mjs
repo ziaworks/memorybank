@@ -1,27 +1,34 @@
 #!/usr/bin/env node
-// One-time setup: authorize the Google account that will OWN all MemoryBank
-// files, then create the root "MemoryBank Users" folder in its Drive.
+// One-time setup: authorize the Google account that OWNS (or can edit) the
+// MemoryBank Drive folder, and print the refresh token the app will use.
 //
 //   node --env-file=.env.local scripts/get-refresh-token.mjs
 //
-// Needs AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET, and this redirect URI added to
-// the OAuth client:  http://localhost:53682/callback
+// Needs in .env.local:
+//   AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET   (OAuth client, type "Web application")
+//   DRIVE_ROOT_FOLDER_ID                 (the MemoryBank folder that contains Story_1..Story_5)
+// and this redirect URI added to the OAuth client:  http://localhost:53682/callback
 //
-// It prints DRIVE_OWNER_REFRESH_TOKEN and DRIVE_ROOT_FOLDER_ID to paste into
-// .env.local and Vercel. Scope is drive.file, so the app can only touch files
-// and folders it created itself.
+// Scopes: Drive (to read the Story folders, create/move user folders and write
+// files) and Sheets (to keep MemoryBank_User_Database up to date). The token is
+// stored only in your environment variables.
 
 import http from "node:http";
 
 const PORT = 53682;
 const REDIRECT = `http://localhost:${PORT}/callback`;
-const SCOPE = "https://www.googleapis.com/auth/drive.file";
-const ROOT_NAME = process.env.ROOT_FOLDER_NAME || "MemoryBank Users";
+const SCOPE = [
+  "https://www.googleapis.com/auth/drive",
+  "https://www.googleapis.com/auth/spreadsheets",
+].join(" ");
 
 const clientId = process.env.AUTH_GOOGLE_ID;
 const clientSecret = process.env.AUTH_GOOGLE_SECRET;
-if (!clientId || !clientSecret) {
-  console.error("Set AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET (e.g. in .env.local) first.");
+const rootId = process.env.DRIVE_ROOT_FOLDER_ID;
+if (!clientId || !clientSecret || !rootId) {
+  console.error(
+    "Set AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET and DRIVE_ROOT_FOLDER_ID (e.g. in .env.local) first.",
+  );
   process.exit(1);
 }
 
@@ -36,7 +43,7 @@ const authUrl =
     prompt: "consent", // forces a refresh token to be issued
   });
 
-console.log("\n1. Open this URL and sign in as the Google account that should OWN the files:\n");
+console.log("\n1. Open this URL and sign in as the Google account that owns/edits the MemoryBank folder:\n");
 console.log(authUrl + "\n");
 console.log(`2. Waiting for the redirect on ${REDIRECT} ...\n`);
 
@@ -75,21 +82,37 @@ if (!tokenRes.ok || !tokens.refresh_token) {
   process.exit(1);
 }
 
-const folderRes = await fetch("https://www.googleapis.com/drive/v3/files?fields=id,name", {
-  method: "POST",
-  headers: {
-    Authorization: `Bearer ${tokens.access_token}`,
-    "Content-Type": "application/json",
-  },
-  body: JSON.stringify({ name: ROOT_NAME, mimeType: "application/vnd.google-apps.folder" }),
-});
-const folder = await folderRes.json();
-if (!folderRes.ok) {
-  console.error("Could not create the root folder:", folder);
+const auth = { Authorization: `Bearer ${tokens.access_token}` };
+
+// Check the account can edit the root folder and show what the app will see.
+const rootRes = await fetch(
+  `https://www.googleapis.com/drive/v3/files/${rootId}?fields=id,name,mimeType,capabilities(canAddChildren)&supportsAllDrives=true`,
+  { headers: auth },
+);
+const root = await rootRes.json();
+if (!rootRes.ok || root.mimeType !== "application/vnd.google-apps.folder") {
+  console.error(
+    "This Google account cannot open DRIVE_ROOT_FOLDER_ID. Sign in as the folder owner (or an editor) and try again.",
+    root,
+  );
+  process.exit(1);
+}
+if (!root.capabilities?.canAddChildren) {
+  console.error(`This account can view "${root.name}" but not edit it. It needs Editor access.`);
   process.exit(1);
 }
 
-console.log(`Created Drive folder "${folder.name}".\n`);
-console.log("Add these to .env.local and to Vercel (Project > Settings > Environment Variables):\n");
-console.log(`DRIVE_OWNER_REFRESH_TOKEN=${tokens.refresh_token}`);
-console.log(`DRIVE_ROOT_FOLDER_ID=${folder.id}\n`);
+const q = encodeURIComponent(`'${rootId}' in parents and trashed=false`);
+const listRes = await fetch(
+  `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(name,mimeType)&orderBy=name_natural&supportsAllDrives=true&includeItemsFromAllDrives=true`,
+  { headers: auth },
+);
+const listing = await listRes.json();
+const folders = (listing.files ?? []).filter((f) => f.mimeType === "application/vnd.google-apps.folder");
+const sheet = (listing.files ?? []).find((f) => f.name === "MemoryBank_User_Database");
+
+console.log(`Connected to "${root.name}".`);
+console.log(`  Story folders found: ${folders.map((f) => f.name).join(", ") || "(none)"}`);
+console.log(`  User database sheet: ${sheet ? "found" : "NOT FOUND (create MemoryBank_User_Database in that folder)"}\n`);
+console.log("Add this to .env.local and to Vercel (Project > Settings > Environment Variables):\n");
+console.log(`DRIVE_OWNER_REFRESH_TOKEN=${tokens.refresh_token}\n`);

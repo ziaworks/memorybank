@@ -1,32 +1,36 @@
 # MemoryBank
 
-A single-page upload site. People sign in with Google, then drag and drop (or pick from phone, computer, Google Drive or Dropbox) photos, videos and files. Everything is stored in one Google Drive, in a folder named **First Last** for each person.
+An invite-only upload site. An admin assigns each person to one of the five Story folders, then people sign in with Google and drag and drop (or pick from phone, computer, Google Drive or Dropbox) photos, videos and files. Everything is stored in the shared **MemoryBank** Google Drive folder.
 
 - Next.js (App Router) + Tailwind, hosted on Vercel
-- Sign in with Google via Auth.js (gives us the first and last name for the folder)
-- Google Drive is the only data store. There is no separate database.
+- Sign in with Google via Auth.js
+- Google Drive is the data store; the **MemoryBank_User_Database** Google Sheet keeps a readable record of assignments. There is no separate database.
 - Uploads go from the browser straight to Drive (resumable upload), so large videos work despite Vercel's request-size limit.
 
-## How storage works
+## How it works
 
 ```
-MemoryBank Users/            <- root folder (DRIVE_ROOT_FOLDER_ID), owned by the "owner" Google account
-  Jane Smith/                <- created on that person's first login
-  Jane Smith (2)/            <- a different person with the same name
+MemoryBank/                      <- DRIVE_ROOT_FOLDER_ID
+  Story_1/ ... Story_5/          <- the five main directories
+    Jane Smith/                  <- created when the admin assigns Jane to this Story
+    Jane Smith (2)/              <- a different person with the same name
+  MemoryBank_User_Database       <- Google Sheet, updated by the admin page
 ```
 
-A folder is matched to a person by their email (stored in the folder's Drive `appProperties`), so renaming the folder in Drive is safe.
-
-Every API route checks the signed-in session and only ever writes to that user's own folder.
+- **Admin page (`/admin`)**: only emails listed in `ADMIN_EMAILS` can open it. The admin enters first name, last name, Google email and picks 1 of the Story folders. That creates `Story_N/First Last`, and adds or updates a row in the sheet.
+- **Moving someone**: pick a different Story for an assigned person (or assign the same email again). Their folder and files move with them.
+- **Remove access**: the person can no longer sign in to upload. Their folder and files stay in Drive, and the sheet row is marked `Removed`.
+- **Users**: sign in with the Google account the admin entered. If that email has not been assigned, they see a "not set up yet" page and cannot upload or list files.
+- Access is stored on the Drive folder itself (matched by email in the folder's `appProperties`). Use the admin page rather than editing the sheet by hand; the sheet is a record, not the control.
+- Sheet columns are matched by header name in row 1 (`First Name`, `Last Name`, `Email`, `Assigned Story`, `Folder`, `Status`, `Updated At`, `Updated By`). Missing headers are added on the right; other columns you add are left alone.
 
 ## Setup
 
 ### 1. Google Cloud (one project, about 10 minutes)
 
 1. Create a project at <https://console.cloud.google.com/>. Note the **project number** (Dashboard) for `NEXT_PUBLIC_GOOGLE_APP_ID`.
-2. **APIs & Services > Library**: enable **Google Drive API** and **Google Picker API**.
-3. **OAuth consent screen**: External, add your own email as a test user (publish later, see "Going live").
-   Scope used: `.../auth/drive.file` plus basic sign-in (`openid email profile`).
+2. **APIs & Services > Library**: enable **Google Drive API**, **Google Sheets API** and **Google Picker API**.
+3. **OAuth consent screen**: External. Add your own email as a test user for now (see "Going live").
 4. **Credentials > Create credentials > OAuth client ID > Web application**:
    - Authorized JavaScript origins: `http://localhost:3000`, `https://memorybank.zia.works`
    - Authorized redirect URIs:
@@ -45,32 +49,34 @@ Create an app at <https://www.dropbox.com/developers/apps> (Scoped access, App f
 ```bash
 cp .env.example .env.local
 npx auth secret            # or: openssl rand -base64 32  -> AUTH_SECRET
-# fill in AUTH_GOOGLE_ID / AUTH_GOOGLE_SECRET and the NEXT_PUBLIC_* values
+# fill in AUTH_GOOGLE_ID / AUTH_GOOGLE_SECRET, ADMIN_EMAILS and the NEXT_PUBLIC_* values
 ```
 
-### 4. Authorize the owner Drive (one time)
+`DRIVE_ROOT_FOLDER_ID` is already set to the MemoryBank folder in `.env.example`.
 
-The owner is the Google account whose Drive will hold all files (for example the Gmail you want to use).
+### 4. Authorize the owner account (one time)
+
+The owner is the Google account that owns (or has Editor access to) the MemoryBank folder. All files are written as this account and count against its Drive quota.
 
 ```bash
 node --env-file=.env.local scripts/get-refresh-token.mjs
 ```
 
-Open the printed URL, sign in as the owner account, and approve. The script creates the **MemoryBank Users** folder and prints `DRIVE_OWNER_REFRESH_TOKEN` and `DRIVE_ROOT_FOLDER_ID`. Add both to `.env.local`.
+Open the printed URL, sign in as the owner account, and approve. The script checks it can edit the folder, lists the Story folders it found, and prints `DRIVE_OWNER_REFRESH_TOKEN`. Add that to `.env.local`.
 
-Because the scope is `drive.file`, the app can only see files and folders it created itself.
+The app asks the owner account for the full Drive scope (it needs to see the Story folders you created) and the Sheets scope. The token only lives in your environment variables, and the app only operates inside the MemoryBank folder.
 
 ### 5. Run it
 
 ```bash
 npm install
-npm run dev     # http://localhost:3000
+npm run dev     # http://localhost:3000   (admin page: /admin)
 ```
 
 ## Deploy on Vercel with memorybank.zia.works
 
 1. Push to GitHub (`https://github.com/ziaworks/memorybank`).
-2. In Vercel: **Add New > Project**, import the repo, and add every variable from `.env.example` (Production and Preview). Deploy.
+2. In Vercel: **Add New > Project**, import the repo, and add every variable from `.env.example` (Production and Preview), including `ADMIN_EMAILS`. Deploy.
 3. In the Vercel project: **Settings > Domains > Add** `memorybank.zia.works`.
 4. In Squarespace: **Domains > zia.works > DNS Settings > Add record**:
 
@@ -83,7 +89,12 @@ npm run dev     # http://localhost:3000
 
 ## Going live
 
-While the OAuth consent screen is in **Testing**, only listed test users can sign in. To open it to anyone, publish the app. Because the scopes used are non-sensitive (`drive.file`, basic profile), Google normally approves publishing without a full security review. Until then people may see an "unverified app" warning.
+While the OAuth consent screen is in **Testing**:
+
+- only listed test users can sign in, and
+- **Google expires the owner refresh token after 7 days**, which would break uploads.
+
+Before real use, set the consent screen to **In production** (Publish app). Because the app requests Drive and Sheets for your own account, Google will show an "unverified app" screen when you authorize the owner; click Advanced and continue. Re-run `scripts/get-refresh-token.mjs` after publishing so the token you store is a non-expiring one. Regular users only grant basic profile access at sign-in, plus the per-file Google Drive picker if they use it.
 
 ## Limits and notes
 

@@ -2,7 +2,7 @@ import { Readable } from "node:stream";
 import type { ReadableStream as NodeWebStream } from "node:stream/web";
 import { NextResponse } from "next/server";
 import { saveStream } from "@/lib/drive";
-import { requireUserFolder } from "@/lib/session";
+import { getUserContext } from "@/lib/session";
 
 export const maxDuration = 300;
 
@@ -38,8 +38,11 @@ async function fetchDropbox(link: string): Promise<Response> {
 
 export async function POST(req: Request) {
   try {
-    const ctx = await requireUserFolder();
-    if (!ctx) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+    const ctx = await getUserContext();
+    if (ctx.status === "signed_out")
+      return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+    if (ctx.status === "not_assigned")
+      return NextResponse.json({ error: "Your account has not been set up yet" }, { status: 403 });
 
     const { name, link } = (await req.json()) as { name?: string; link?: string };
     const cleanName = (name ?? "").replace(/[\\/]/g, "_").trim().slice(0, 255);

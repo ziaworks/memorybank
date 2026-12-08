@@ -9,7 +9,19 @@ export type UserIdentity = {
   lastName: string;
 };
 
-function requireEnv(name: string): string {
+export type Story = { id: string; name: string };
+
+export type Assignment = {
+  email: string;
+  firstName: string;
+  lastName: string;
+  folderId: string;
+  folderName: string;
+  storyId: string;
+  storyName: string;
+};
+
+export function requireEnv(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`Missing environment variable ${name}`);
   return v;
@@ -25,7 +37,7 @@ export function isDriveConfigured(): boolean {
 }
 
 /** OAuth client acting as the Drive owner account (refresh-token based). */
-function ownerAuth() {
+export function ownerAuth() {
   const client = new gauth.OAuth2(
     requireEnv("AUTH_GOOGLE_ID"),
     requireEnv("AUTH_GOOGLE_SECRET"),
@@ -40,7 +52,8 @@ function driveClient() {
   return gdrive({ version: "v3", auth: ownerAuth() });
 }
 
-const q = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+/** Escape a value for use inside a single-quoted Drive query string. */
+export const q = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
 /** "First Last" with characters Drive/people would dislike removed. */
 export function folderNameFor(user: UserIdentity): string {
@@ -51,62 +64,197 @@ export function folderNameFor(user: UserIdentity): string {
   return (raw || user.email.split("@")[0]).slice(0, 120);
 }
 
-// De-dupes concurrent first-time folder creation within one server instance.
-const inflight = new Map<string, Promise<{ id: string; name: string }>>();
+/* ------------------------------------------------------------------ */
+/* Stories: the main directories inside the MemoryBank root folder.    */
+/* ------------------------------------------------------------------ */
 
-/**
- * Finds the user's folder (matched by the owner email stored in appProperties)
- * or creates "First Last" under the root. If that name belongs to someone else
- * we use "First Last (2)", "(3)", ...
- */
-export function ensureUserFolder(
-  user: UserIdentity,
-): Promise<{ id: string; name: string }> {
-  const email = user.email.toLowerCase();
-  const existing = inflight.get(email);
-  if (existing) return existing;
-  const p = doEnsureUserFolder({ ...user, email }).finally(() =>
-    inflight.delete(email),
-  );
-  inflight.set(email, p);
-  return p;
-}
-
-async function doEnsureUserFolder(user: UserIdentity) {
+/** The main directories (Story_1 ... Story_5) directly under the root folder. */
+export async function listStories(): Promise<Story[]> {
   const drive = driveClient();
   const root = requireEnv("DRIVE_ROOT_FOLDER_ID");
-
-  const found = await drive.files.list({
-    q: `'${q(root)}' in parents and mimeType='${FOLDER_MIME}' and trashed=false and appProperties has { key='ownerEmail' and value='${q(user.email)}' }`,
+  const res = await drive.files.list({
+    q: `'${q(root)}' in parents and mimeType='${FOLDER_MIME}' and trashed=false`,
     fields: "files(id,name)",
+    orderBy: "name_natural",
+    pageSize: 100,
+    spaces: "drive",
+    supportsAllDrives: true,
+    includeItemsFromAllDrives: true,
+  });
+  return (res.data.files ?? []).map((f) => ({ id: f.id!, name: f.name ?? "Untitled" }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Per-user folders: Story_N / "First Last", matched by owner email.   */
+/* ------------------------------------------------------------------ */
+
+type FolderHit = { id: string; name: string; storyId: string };
+
+// Short-lived cache so each upload request does not re-query Drive.
+const CACHE_MS = 30_000;
+const folderCache = new Map<string, { at: number; value: FolderHit | null }>();
+
+export function clearFolderCache(email?: string) {
+  if (email) folderCache.delete(email.toLowerCase());
+  else folderCache.clear();
+}
+
+async function queryUserFolder(email: string): Promise<FolderHit | null> {
+  const drive = driveClient();
+  const res = await drive.files.list({
+    q: `mimeType='${FOLDER_MIME}' and trashed=false and appProperties has { key='ownerEmail' and value='${q(email)}' }`,
+    fields: "files(id,name,parents)",
     pageSize: 1,
     spaces: "drive",
+    supportsAllDrives: true,
+    includeItemsFromAllDrives: true,
   });
-  const hit = found.data.files?.[0];
-  if (hit?.id) return { id: hit.id, name: hit.name ?? folderNameFor(user) };
+  const f = res.data.files?.[0];
+  if (!f?.id) return null;
+  return { id: f.id, name: f.name ?? "", storyId: f.parents?.[0] ?? "" };
+}
 
-  const base = folderNameFor(user);
-  const siblings = await drive.files.list({
-    q: `'${q(root)}' in parents and mimeType='${FOLDER_MIME}' and trashed=false and name contains '${q(base)}'`,
-    fields: "files(name)",
+/** The user's assigned folder, or null if the admin has not assigned them. */
+export async function findUserFolder(
+  rawEmail: string,
+  opts: { fresh?: boolean } = {},
+): Promise<FolderHit | null> {
+  const email = rawEmail.toLowerCase();
+  const cached = folderCache.get(email);
+  if (!opts.fresh && cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+  const value = await queryUserFolder(email);
+  folderCache.set(email, { at: Date.now(), value });
+  return value;
+}
+
+/** "Base", "Base (2)", ... whichever is free inside `storyId`. */
+async function uniqueFolderName(base: string, storyId: string, excludeId?: string) {
+  const drive = driveClient();
+  const res = await drive.files.list({
+    q: `'${q(storyId)}' in parents and mimeType='${FOLDER_MIME}' and trashed=false and name contains '${q(base)}'`,
+    fields: "files(id,name)",
     pageSize: 1000,
     spaces: "drive",
+    supportsAllDrives: true,
+    includeItemsFromAllDrives: true,
   });
-  const taken = new Set((siblings.data.files ?? []).map((f) => f.name));
+  const taken = new Set(
+    (res.data.files ?? []).filter((f) => f.id !== excludeId).map((f) => f.name),
+  );
   let name = base;
   for (let n = 2; taken.has(name); n++) name = `${base} (${n})`;
-
-  const created = await drive.files.create({
-    requestBody: {
-      name,
-      mimeType: FOLDER_MIME,
-      parents: [root],
-      appProperties: { ownerEmail: user.email },
-    },
-    fields: "id,name",
-  });
-  return { id: created.data.id!, name: created.data.name ?? name };
+  return name;
 }
+
+/**
+ * Admin action: assign `user` to a Story. Creates their folder in that Story,
+ * or (if they already have one) moves/renames it. Files are never deleted.
+ */
+export async function assignUser(
+  user: UserIdentity,
+  storyId: string,
+): Promise<{ folderId: string; folderName: string; story: Story; moved: boolean }> {
+  const email = user.email.toLowerCase();
+  const stories = await listStories();
+  const story = stories.find((s) => s.id === storyId);
+  if (!story) throw new AssignError("That Story folder was not found.");
+
+  const drive = driveClient();
+  const existing = await findUserFolder(email, { fresh: true });
+  const base = folderNameFor({ ...user, email });
+  const appProperties = {
+    ownerEmail: email,
+    firstName: user.firstName.trim().slice(0, 50),
+    lastName: user.lastName.trim().slice(0, 50),
+  };
+
+  let folderId: string;
+  let folderName: string;
+  let moved = false;
+
+  if (existing) {
+    folderId = existing.id;
+    moved = existing.storyId !== storyId;
+    folderName = await uniqueFolderName(base, storyId, existing.id);
+    await drive.files.update({
+      fileId: existing.id,
+      ...(moved ? { addParents: storyId, removeParents: existing.storyId } : {}),
+      requestBody: { name: folderName, appProperties },
+      fields: "id",
+      supportsAllDrives: true,
+    });
+  } else {
+    folderName = await uniqueFolderName(base, storyId);
+    const created = await drive.files.create({
+      requestBody: {
+        name: folderName,
+        mimeType: FOLDER_MIME,
+        parents: [storyId],
+        appProperties,
+      },
+      fields: "id",
+      supportsAllDrives: true,
+    });
+    folderId = created.data.id!;
+  }
+
+  clearFolderCache(email);
+  return { folderId, folderName, story, moved };
+}
+
+export class AssignError extends Error {}
+
+/** Admin action: revoke access. The folder and its files stay in Drive. */
+export async function removeAccess(rawEmail: string): Promise<boolean> {
+  const email = rawEmail.toLowerCase();
+  const existing = await findUserFolder(email, { fresh: true });
+  if (!existing) return false;
+  await driveClient().files.update({
+    fileId: existing.id,
+    // Setting a property to null deletes it.
+    requestBody: { appProperties: { ownerEmail: null } as unknown as Record<string, string> },
+    fields: "id",
+    supportsAllDrives: true,
+  });
+  clearFolderCache(email);
+  return true;
+}
+
+/** Everyone currently assigned, across all Stories. */
+export async function listAssignments(stories?: Story[]): Promise<Assignment[]> {
+  const drive = driveClient();
+  const all = stories ?? (await listStories());
+  const perStory = await Promise.all(
+    all.map(async (s) => {
+      const res = await drive.files.list({
+        q: `'${q(s.id)}' in parents and mimeType='${FOLDER_MIME}' and trashed=false`,
+        fields: "files(id,name,appProperties)",
+        pageSize: 1000,
+        spaces: "drive",
+        supportsAllDrives: true,
+        includeItemsFromAllDrives: true,
+      });
+      return (res.data.files ?? [])
+        .filter((f) => f.id && f.appProperties?.ownerEmail)
+        .map<Assignment>((f) => ({
+          email: f.appProperties!.ownerEmail,
+          firstName: f.appProperties!.firstName ?? "",
+          lastName: f.appProperties!.lastName ?? "",
+          folderId: f.id!,
+          folderName: f.name ?? "",
+          storyId: s.id,
+          storyName: s.name,
+        }));
+    }),
+  );
+  return perStory
+    .flat()
+    .sort((a, b) => a.folderName.localeCompare(b.folderName, undefined, { sensitivity: "base" }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Files                                                               */
+/* ------------------------------------------------------------------ */
 
 export type DriveFileInfo = {
   id: string;
@@ -124,6 +272,8 @@ export async function listUserFiles(folderId: string): Promise<DriveFileInfo[]> 
     orderBy: "createdTime desc",
     pageSize: 100,
     spaces: "drive",
+    supportsAllDrives: true,
+    includeItemsFromAllDrives: true,
   });
   return (res.data.files ?? []).map((f) => ({
     id: f.id!,
@@ -150,7 +300,7 @@ export async function createUploadSession(opts: {
   if (!token) throw new Error("Could not get a Drive access token");
 
   const res = await fetch(
-    "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name",
+    "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name",
     {
       method: "POST",
       headers: {
@@ -182,6 +332,7 @@ export async function saveStream(opts: {
     requestBody: { name: opts.name, parents: [opts.folderId] },
     media: { mimeType: opts.mimeType, body: opts.body },
     fields: "id,name",
+    supportsAllDrives: true,
   });
   return res.data;
 }

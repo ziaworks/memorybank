@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import { createUploadSession } from "@/lib/drive";
-import { requireUserFolder } from "@/lib/session";
+import { getUserContext } from "@/lib/session";
 
 const MAX_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB per file
 
 export async function POST(req: Request) {
   try {
-    const ctx = await requireUserFolder();
-    if (!ctx) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+    const ctx = await getUserContext();
+    if (ctx.status === "signed_out")
+      return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+    if (ctx.status === "not_assigned")
+      return NextResponse.json({ error: "Your account has not been set up yet" }, { status: 403 });
 
     const body = (await req.json()) as {
       name?: string;
