@@ -10,7 +10,7 @@ type Props = {
 };
 
 const base =
-  "flex min-h-12 items-center justify-center gap-2 whitespace-nowrap px-2 py-3 text-[0.9375rem] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-ink disabled:cursor-not-allowed disabled:opacity-45 sm:px-5 sm:text-base";
+  "flex min-h-12 items-center justify-center gap-1.5 whitespace-nowrap px-1 py-3 text-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-ink disabled:cursor-not-allowed disabled:opacity-45 sm:gap-2 sm:px-5 sm:text-base";
 
 const secondary = `${base} border-2 border-orange bg-cream font-bold italic text-orange-ink enabled:hover:bg-tint`;
 
@@ -42,7 +42,7 @@ export default function SourceButtons({
         title={googleEnabled ? undefined : "Google Drive is not configured yet"}
         className={secondary}
       >
-        <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="currentColor">
+        <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 shrink-0 max-[359px]:hidden" fill="currentColor">
           <path d="M8.2 3h7.6l6.2 10.8h-7.6zM7.1 4.9 1 15.5l3.8 6.5 6.1-10.6zM6 19.5h12.2l3.8-6.5H9.8z" />
         </svg>
         {busy === "google" ? "Opening…" : "Google Drive"}
@@ -54,7 +54,7 @@ export default function SourceButtons({
         title={dropboxEnabled ? undefined : "Dropbox is not configured yet"}
         className={secondary}
       >
-        <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="currentColor">
+        <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 shrink-0 max-[359px]:hidden" fill="currentColor">
           <path d="m6 2 6 3.9L6 9.8 0 5.9zm12 0 6 3.9-6 3.9-6-3.9zM0 13.7l6-3.9 6 3.9-6 3.9zm18-3.9 6 3.9-6 3.9-6-3.9zM6 18.8l6-3.9 6 3.9-6 3.9z" />
         </svg>
         {busy === "dropbox" ? "Opening…" : "Dropbox"}

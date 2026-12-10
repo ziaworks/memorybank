@@ -1,20 +1,76 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Weidemann ITC Pro";
+  src: url("/fonts/WeidemannITCPro-Book.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 115%; /* Weidemann runs small */
+}
+
+@font-face {
+  font-family: "Weidemann ITC Pro";
+  src: url("/fonts/WeidemannITCPro-BookItalic.otf") format("opentype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+  size-adjust: 115%; /* Weidemann runs small */
+}
+
+@font-face {
+  font-family: "Weidemann ITC Pro";
+  src: url("/fonts/WeidemannITCPro-Medium.otf") format("opentype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 115%; /* Weidemann runs small */
+}
+
+@font-face {
+  font-family: "Weidemann ITC Pro";
+  src: url("/fonts/WeidemannITCPro-MediumItalic.otf") format("opentype");
+  font-weight: 500;
+  font-style: italic;
+  font-display: swap;
+  size-adjust: 115%; /* Weidemann runs small */
+}
+
+@font-face {
+  font-family: "Weidemann ITC Pro";
+  src: url("/fonts/WeidemannITCPro-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 115%; /* Weidemann runs small */
+}
+
+@font-face {
+  font-family: "Weidemann ITC Pro";
+  src: url("/fonts/WeidemannITCPro-BoldItalic.otf") format("opentype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+  size-adjust: 115%; /* Weidemann runs small */
+}
+
 /*
-  Palette and type taken from page 4 ("Deliverables & Intention") of the deck:
-  cream page inside a thick orange frame, bold-italic Lora headlines in orange,
-  burnt-orange table-header bars with dark olive borders, black Lora body text.
+  Layout taken from page 4 ("Deliverables & Intention") of the deck: a page
+  inside a thick orange frame, bold-italic Lora headlines in orange, orange
+  table-header bars with dark olive borders. Body text is black Weidemann.
 */
 :root {
-  --cream: #f7f6ef;
-  --orange: #f17336; /* frame, titles, outlines */
-  --orange-deep: #e2623a; /* table-header bars */
-  --orange-ink: #c24a18; /* small orange text (AA contrast on cream) */
+  --cream: #f3ead7; /* page background */
+  --orange: #f15525; /* frame, titles, outlines */
+  --orange-deep: #f15525; /* table-header bars and main buttons */
+  --orange-ink: #f15525; /* small orange text */
   --brown: #4d4222; /* header-bar outline */
-  --ink: #141414; /* body text */
-  --peach: #f4ac8c; /* footer wordmark */
-  --tint: #fce6da; /* hover / drag highlight */
+  --ink: #000000; /* body text */
+  --peach: color-mix(in srgb, #f15525 60%, #f3ead7); /* footer wordmark */
+  --tint: color-mix(in srgb, #f15525 12%, #f3ead7); /* hover / drag highlight */
   --danger: #9c1c1c;
+  --font-body: "Weidemann ITC Pro", var(--font-lora), Georgia, serif;
+  --font-heading: var(--font-lora), Georgia, "Times New Roman", serif;
 }
 
 @theme inline {
@@ -27,8 +83,8 @@
   --color-peach: var(--peach);
   --color-tint: var(--tint);
   --color-danger: var(--danger);
-  --font-serif: var(--font-lora), Georgia, "Times New Roman", serif;
-  --font-sans: var(--font-lora), Georgia, serif;
+  --font-serif: var(--font-heading);
+  --font-sans: var(--font-body);
 }
 
 html {
@@ -38,7 +94,7 @@ html {
 }
 
 body {
-  font-family: var(--font-lora), Georgia, serif;
+  font-family: var(--font-body);
   background: var(--orange);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -57,8 +113,16 @@ body {
   min-height: calc(100dvh - 2 * var(--frame));
 }
 
+/* Titles and headings stay in Lora; everything else is Weidemann. */
+h1,
+h2,
+h3,
+.title,
+.panel-head {
+  font-family: var(--font-heading);
+}
+
 .title {
-  font-family: var(--font-lora), Georgia, serif;
   font-weight: 700;
   font-style: italic;
   color: var(--orange);

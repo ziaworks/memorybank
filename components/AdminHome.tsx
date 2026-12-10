@@ -1,0 +1,142 @@
+import Link from "next/link";
+import AdminBar from "@/components/AdminBar";
+import { AdminList, WaitingList } from "@/components/AdminPeople";
+import PageShell from "@/components/PageShell";
+import { addedAdmins, builtInAdmins } from "@/lib/admin";
+import {
+  isDriveConfigured,
+  listAssignments,
+  listStories,
+  type Assignment,
+  type Story,
+} from "@/lib/drive";
+import { listUserRows, syncStoryNames, type UserRow } from "@/lib/sheet";
+
+/** The admin's home page: every Story and the people in it. */
+export default async function AdminHome({ me }: { me: string }) {
+  let stories: Story[] = [];
+  let people: Assignment[] = [];
+  let rows: UserRow[] = [];
+  let setupError: string | null = null;
+
+  if (!isDriveConfigured()) {
+    setupError = "Storage is not configured yet. Add the Drive environment variables (see README).";
+  } else {
+    try {
+      stories = await listStories();
+      [people, rows] = await Promise.all([listAssignments(stories), listUserRows()]);
+      if (stories.length === 0) {
+        setupError = "No Story folders were found inside the MemoryBank root folder.";
+      }
+    } catch (err) {
+      console.error("[admin] could not load Drive data", err);
+      setupError =
+        "We could not read the MemoryBank folder. Check that the owner account can edit it and that DRIVE_ROOT_FOLDER_ID is correct.";
+    }
+  }
+
+  const known = new Map(rows.map((r) => [r.Email?.toLowerCase(), r]));
+
+  // The screens read Story names from Drive; the spreadsheet has to be told.
+  const storyOf = new Map(people.map((p) => [p.email.toLowerCase(), p.storyName]));
+  const outOfDate = [...storyOf].some(([email, name]) => {
+    const row = known.get(email);
+    return row && row["Assigned Story"] !== name.trim();
+  });
+  if (outOfDate) {
+    try {
+      await syncStoryNames(storyOf);
+    } catch (err) {
+      console.error("[admin] could not update Story names in the sheet", err);
+    }
+  }
+  const nameOf = (email: string) => {
+    const row = known.get(email);
+    const person = people.find((p) => p.email.toLowerCase() === email);
+    return (
+      `${row?.["First Name"] ?? ""} ${row?.["Last Name"] ?? ""}`.trim() || person?.folderName || ""
+    );
+  };
+  const fixed = builtInAdmins();
+  const adminEmails = [...new Set([...fixed, ...addedAdmins(rows)])];
+  const admins = adminEmails.map((email) => ({
+    email,
+    name: nameOf(email),
+    removable: !fixed.includes(email) && email !== me,
+  }));
+
+  const placed = new Set(people.map((p) => p.email.toLowerCase()));
+  const waiting = rows
+    .filter((r) => {
+      const email = r.Email?.toLowerCase();
+      return email && r.Status === "Pending" && !placed.has(email) && !adminEmails.includes(email);
+    })
+    .map((r) => ({ email: r.Email, firstName: r["First Name"], lastName: r["Last Name"] }));
+
+  return (
+    <PageShell>
+      <AdminBar stories={stories} />
+      <header className="mt-2 text-center">
+        <h1 className="title text-[clamp(2.4rem,7vw,4.5rem)] leading-[1.2]">Stories</h1>
+        <p className="mt-2 text-balance text-base leading-relaxed sm:text-lg">
+          Choose a person to see what they&rsquo;ve added.
+        </p>
+      </header>
+
+      <main className="mt-6 sm:mt-8">
+        {setupError ? (
+          <div role="alert" className="panel mx-auto max-w-xl p-6 text-center text-danger">
+            {setupError}
+          </div>
+        ) : (
+          <>
+            <div className="mx-auto flex max-w-xl flex-wrap justify-center gap-4 md:max-w-none">
+              {stories.map((story) => {
+                const members = people.filter((p) => p.storyId === story.id);
+                return (
+                  <section
+                    key={story.id}
+                    className="panel w-full md:w-[calc((100%-1rem)/2)] lg:w-[calc((100%-2rem)/3)]"
+                  >
+                    <h2 className="panel-head font-medium [overflow-wrap:anywhere]">
+                      {story.name} ({members.length})
+                    </h2>
+                    {members.length === 0 ? (
+                      <p className="px-4 py-4 text-center text-ink/70">No users yet.</p>
+                    ) : (
+                      <ul className="divide-y-2 divide-orange/40">
+                        {members.map((p) => (
+                          <li key={p.folderId}>
+                            <Link
+                              href={`/admin/people/${p.folderId}`}
+                              className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-tint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-orange-ink"
+                            >
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate font-bold">{p.folderName}</span>
+                                <span className="block truncate text-sm text-ink/70">
+                                  {p.email}
+                                </span>
+                              </span>
+                              <span aria-hidden className="text-2xl text-orange-ink">
+                                ›
+                              </span>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+
+            <div className="mx-auto mt-8 max-w-xl space-y-4">
+              {waiting.length > 0 && <WaitingList people={waiting} stories={stories} />}
+              <AdminList admins={admins} />
+            </div>
+          </>
+        )}
+      </main>
+    </PageShell>
+  );
+}

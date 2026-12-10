@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { RELEASE_TITLE } from "@/lib/release";
+import { AGREE_LINK_TEXT, AGREE_TEXT } from "@/lib/release";
 
 const field =
   "mt-1 w-full border-2 border-orange bg-cream px-3 py-2.5 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-ink";
@@ -13,11 +14,14 @@ export default function SignupDialog({
   firstName,
   lastName,
   signOutAction,
+  backHref,
 }: {
   email: string;
   firstName: string;
   lastName: string;
   signOutAction: () => Promise<void>;
+  /** For admins, who have somewhere else to go without signing up. */
+  backHref?: string;
 }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -62,12 +66,12 @@ export default function SignupDialog({
       // Signing is required, so Escape does not dismiss it.
       onCancel={(e) => e.preventDefault()}
       onClose={open}
-      className="panel m-auto max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100%-2rem))] max-w-none text-ink backdrop:bg-ink/60"
+      className="panel m-auto max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100%-1rem))] max-w-none text-ink backdrop:bg-ink/60"
     >
       <h2 id="signup-heading" className="panel-head font-medium">
         Sign up
       </h2>
-      <form onSubmit={submit} className="space-y-4 p-4 sm:p-5">
+      <form onSubmit={submit} className="space-y-4 px-3 py-4 sm:p-5">
         <p className="text-center text-base leading-relaxed">
           Please confirm your details before you add any memories.
         </p>
@@ -120,27 +124,29 @@ export default function SignupDialog({
             required
           />
         </label>
-        <div className="flex items-start gap-3">
+        <div className="flex min-h-11 items-center gap-2">
           <input
             id="signup-agree"
             type="checkbox"
-            className="mt-1 h-5 w-5 shrink-0 accent-orange-ink"
+            className="h-5 w-5 shrink-0 accent-orange-ink"
             checked={form.agreed}
             onChange={(e) => setForm({ ...form, agreed: e.target.checked })}
             required
           />
-          <label htmlFor="signup-agree" className="text-base leading-relaxed">
-            I have read and agree to the{" "}
-            <a
-              href="/release"
-              target="_blank"
-              rel="noopener"
-              className="underline underline-offset-4 hover:text-orange-ink"
-            >
-              {RELEASE_TITLE}
-            </a>
-            .
-          </label>
+          {/* The text shrinks with the pop-up so it always stays on one line. */}
+          <div className="@container min-w-0 flex-1">
+            <label htmlFor="signup-agree" className="block whitespace-nowrap text-[length:min(1rem,4.6cqw)]">
+              {AGREE_TEXT}{" "}
+              <a
+                href="/release"
+                target="_blank"
+                rel="noopener"
+                className="underline underline-offset-4 hover:text-orange-ink"
+              >
+                {AGREE_LINK_TEXT}
+              </a>
+            </label>
+          </div>
         </div>
         {error && (
           <p role="alert" className="border-2 border-danger px-3 py-2 text-sm text-danger">
@@ -155,11 +161,18 @@ export default function SignupDialog({
           {busy ? "Saving…" : "Agree and continue"}
         </button>
       </form>
-      <form action={signOutAction} className="pb-3 text-center">
-        <button type="submit" className="label min-h-11 px-3 text-sm hover:underline">
-          Sign out
-        </button>
-      </form>
+      <div className="flex justify-center gap-4 pb-3">
+        {backHref && (
+          <Link href={backHref} className="label flex min-h-11 items-center px-3 text-sm hover:underline">
+            All stories
+          </Link>
+        )}
+        <form action={signOutAction}>
+          <button type="submit" className="label min-h-11 px-3 text-sm hover:underline">
+            Sign out
+          </button>
+        </form>
+      </div>
     </dialog>
   );
 }

@@ -55,7 +55,7 @@ const ERRORS: Record<string, string> = {
 };
 
 const input =
-  "mt-1 w-full border-2 border-orange bg-cream px-3 py-2.5 text-base font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-ink";
+  "mt-1 w-full border-2 border-orange bg-cream px-3 py-2.5 text-base font-normal not-italic text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-ink";
 
 export default async function EmailSignInPage({
   searchParams,
@@ -83,15 +83,15 @@ export default async function EmailSignInPage({
               </div>
             ) : (
               <form action={sendLink} className="space-y-4">
-                <label className="block text-sm font-semibold">
+                <label className="label block">
                   First name
                   <input name="firstName" required maxLength={50} autoComplete="given-name" className={input} />
                 </label>
-                <label className="block text-sm font-semibold">
+                <label className="label block">
                   Last name
                   <input name="lastName" required maxLength={50} autoComplete="family-name" className={input} />
                 </label>
-                <label className="block text-sm font-semibold">
+                <label className="label block">
                   Email
                   <input name="email" type="email" required maxLength={254} autoComplete="email" className={input} />
                 </label>

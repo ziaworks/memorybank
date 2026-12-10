@@ -1,6 +1,12 @@
 import "server-only";
 import { saveSignedRelease } from "@/lib/drive";
-import { RELEASE_PARAGRAPHS, RELEASE_TITLE, RELEASE_VERSION } from "@/lib/release";
+import {
+  AGREE_LINK_TEXT,
+  AGREE_TEXT,
+  RELEASE_PARAGRAPHS,
+  RELEASE_TITLE,
+  RELEASE_VERSION,
+} from "@/lib/release";
 import { findUserRow, upsertUserRow } from "@/lib/sheet";
 
 /**
@@ -20,6 +26,20 @@ export async function hasSigned(rawEmail: string): Promise<boolean> {
   if (!row?.["Release Link"]) return false;
   signedAt.set(email, Date.now());
   return true;
+}
+
+/**
+ * The name to fill into the sign-up form: the one their portal was set up with
+ * (written to the sheet when an admin assigned them), or else their sign-in name.
+ */
+export async function signupName(
+  email: string,
+  signIn: { firstName?: string | null; lastName?: string | null },
+): Promise<{ firstName: string; lastName: string }> {
+  const row = await findUserRow(email);
+  const portal = { firstName: row?.["First Name"] ?? "", lastName: row?.["Last Name"] ?? "" };
+  if (portal.firstName || portal.lastName) return portal;
+  return { firstName: signIn.firstName ?? "", lastName: signIn.lastName ?? "" };
 }
 
 export type Signature = {
@@ -42,7 +62,7 @@ export async function completeSignup(who: Signature): Promise<void> {
       `Email: ${email}`,
       `Phone: ${who.phone}`,
       `Signed at (UTC): ${now}`,
-      `They ticked "I have read and agree to the ${RELEASE_TITLE}".`,
+      `They ticked "${AGREE_TEXT} ${AGREE_LINK_TEXT}".`,
     ].join("\n"),
     ...RELEASE_PARAGRAPHS,
   ].join("\n\n");

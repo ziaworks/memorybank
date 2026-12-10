@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/admin";
+import { clearAdminCache, requireAdmin } from "@/lib/admin";
 import { AssignError, assignUser } from "@/lib/drive";
 import { upsertUserRow } from "@/lib/sheet";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * Adds a person or moves them to another Story. `role` is "user" or "admin";
+ * leave it out to keep what they are. An admin does not need a Story.
+ */
 export async function POST(req: Request) {
   const admin = await requireAdmin();
   if (!admin) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
@@ -15,11 +19,13 @@ export async function POST(req: Request) {
       lastName?: string;
       email?: string;
       storyId?: string;
+      role?: string;
     };
     const firstName = (body.firstName ?? "").trim();
     const lastName = (body.lastName ?? "").trim();
     const email = (body.email ?? "").trim().toLowerCase();
     const storyId = (body.storyId ?? "").trim();
+    const role = body.role === "admin" ? "Admin" : body.role === "user" ? "User" : undefined;
 
     if (!firstName || !lastName) {
       return NextResponse.json({ error: "Enter a first and last name." }, { status: 400 });
@@ -27,34 +33,45 @@ export async function POST(req: Request) {
     if (!EMAIL_RE.test(email)) {
       return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
     }
-    if (!storyId) {
+    if (!storyId && role !== "Admin") {
       return NextResponse.json({ error: "Choose a Story folder." }, { status: 400 });
     }
+    if (role === "User" && email === admin) {
+      return NextResponse.json(
+        { error: "You can't remove your own admin access." },
+        { status: 400 },
+      );
+    }
 
-    const result = await assignUser({ email, firstName, lastName }, storyId);
+    const result = storyId ? await assignUser({ email, firstName, lastName }, storyId) : null;
 
-    // The Drive folder is the source of truth; the sheet is a readable record.
     let sheetWarning: string | undefined;
     try {
       await upsertUserRow({
         firstName,
         lastName,
         email,
-        story: result.story.name,
-        folder: result.folderName,
+        story: result?.story.name,
+        folder: result?.folderName,
         status: "Active",
+        role,
         updatedBy: admin,
       });
     } catch (err) {
       console.error("[admin/assign] sheet update failed", err);
-      sheetWarning = "Assigned, but the MemoryBank_User_Database sheet could not be updated.";
+      // Admin access lives in the sheet, so that part has failed outright.
+      if (role === "Admin") {
+        return NextResponse.json({ error: "Could not save admin access." }, { status: 500 });
+      }
+      sheetWarning = "Saved, but the MemoryBank_User_Database sheet could not be updated.";
     }
+    clearAdminCache();
 
     return NextResponse.json({
       ok: true,
-      folderName: result.folderName,
-      storyName: result.story.name,
-      moved: result.moved,
+      folderName: result?.folderName,
+      storyName: result?.story.name,
+      moved: result?.moved ?? false,
       sheetWarning,
     });
   } catch (err) {
@@ -62,6 +79,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }
     console.error("[admin/assign]", err);
-    return NextResponse.json({ error: "Could not assign this user." }, { status: 500 });
+    return NextResponse.json({ error: "Could not save this person." }, { status: 500 });
   }
 }

@@ -19,7 +19,7 @@ export default function PageShell({
     <div className="page-shell mx-auto flex w-full max-w-6xl flex-col px-4 py-6 sm:px-8 sm:py-8">
       <div className={`flex flex-1 flex-col ${centered ? "justify-center" : ""}`}>{children}</div>
       <footer className="mt-8 flex flex-col items-center">
-        <span className="text-lg font-semibold tracking-tight text-peach">MemoryBank</span>
+        <span className="font-serif text-lg font-semibold tracking-tight text-peach">MemoryBank</span>
         {belowLogo}
       </footer>
     </div>

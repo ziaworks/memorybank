@@ -22,6 +22,6 @@ export default function proxy(...args: Parameters<typeof requireSession>) {
 
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|webp|ico)$).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|webp|ico|otf|woff2)$).*)",
   ],
 };

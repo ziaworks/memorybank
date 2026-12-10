@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/admin";
+import { clearAdminCache, requireAdmin } from "@/lib/admin";
 import { listAssignments, removeAccess } from "@/lib/drive";
-import { upsertUserRow } from "@/lib/sheet";
+import { findUserRow, upsertUserRow } from "@/lib/sheet";
 
+/** Takes away a person's folder access and any admin access. Files stay in Drive. */
 export async function POST(req: Request) {
   const admin = await requireAdmin();
   if (!admin) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
@@ -11,27 +12,35 @@ export async function POST(req: Request) {
     const { email: rawEmail } = (await req.json()) as { email?: string };
     const email = (rawEmail ?? "").trim().toLowerCase();
     if (!email) return NextResponse.json({ error: "Missing email." }, { status: 400 });
+    if (email === admin) {
+      return NextResponse.json({ error: "You can't remove your own access." }, { status: 400 });
+    }
 
     // Read the current details first so the sheet row can be marked Removed.
     const current = (await listAssignments()).find((a) => a.email.toLowerCase() === email);
+    const row = await findUserRow(email);
     const removed = await removeAccess(email);
-    if (!removed) return NextResponse.json({ error: "That user is not assigned." }, { status: 404 });
+    if (!removed && !row) {
+      return NextResponse.json({ error: "That person was not found." }, { status: 404 });
+    }
 
     let sheetWarning: string | undefined;
     try {
       await upsertUserRow({
-        firstName: current?.firstName ?? "",
-        lastName: current?.lastName ?? "",
+        firstName: row?.["First Name"] || current?.firstName || "",
+        lastName: row?.["Last Name"] || current?.lastName || "",
         email,
-        story: current?.storyName ?? "",
-        folder: current?.folderName ?? "",
+        story: current?.storyName,
+        folder: current?.folderName,
         status: "Removed",
+        role: "User",
         updatedBy: admin,
       });
     } catch (err) {
       console.error("[admin/remove] sheet update failed", err);
       sheetWarning = "Access removed, but the sheet could not be updated.";
     }
+    clearAdminCache();
     return NextResponse.json({ ok: true, sheetWarning });
   } catch (err) {
     console.error("[admin/remove]", err);

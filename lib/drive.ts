@@ -308,6 +308,51 @@ export async function listAssignments(stories?: Story[]): Promise<Assignment[]> 
     .sort((a, b) => a.folderName.localeCompare(b.folderName, undefined, { sensitivity: "base" }));
 }
 
+// Remembered briefly: a page of thumbnails asks about the same folder many times.
+const personCache = new Map<string, { at: number; value: Assignment | null }>();
+
+/**
+ * The assigned person whose folder this is. Admins may browse these folders and
+ * nothing else in the owner's Drive.
+ */
+export async function findPersonFolder(
+  folderId: string,
+  opts: { fresh?: boolean } = {},
+): Promise<Assignment | null> {
+  if (!/^[\w-]+$/.test(folderId)) return null;
+  const cached = personCache.get(folderId);
+  if (!opts.fresh && cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+
+  let value: Assignment | null = null;
+  try {
+    const [{ data }, stories] = await Promise.all([
+      driveClient().files.get({
+        fileId: folderId,
+        fields: "id,name,mimeType,parents,trashed,appProperties",
+        supportsAllDrives: true,
+      }),
+      listStories(),
+    ]);
+    const story = stories.find((s) => data.parents?.includes(s.id));
+    const props = data.appProperties;
+    if (!data.trashed && data.mimeType === FOLDER_MIME && story && props?.ownerEmail) {
+      value = {
+        email: props.ownerEmail,
+        firstName: props.firstName ?? "",
+        lastName: props.lastName ?? "",
+        folderId,
+        folderName: data.name ?? "",
+        storyId: story.id,
+        storyName: story.name,
+      };
+    }
+  } catch (err) {
+    if ((err as { code?: number | string }).code != 404) throw err;
+  }
+  personCache.set(folderId, { at: Date.now(), value });
+  return value;
+}
+
 /* ------------------------------------------------------------------ */
 /* Files                                                               */
 /* ------------------------------------------------------------------ */
@@ -359,7 +404,7 @@ async function findFileInFolder(folderId: string, fileId: string) {
   try {
     const { data } = await driveClient().files.get({
       fileId,
-      fields: "id,mimeType,parents,trashed,thumbnailLink",
+      fields: "id,name,mimeType,parents,trashed,thumbnailLink",
       supportsAllDrives: true,
     });
     const ok =
@@ -369,6 +414,24 @@ async function findFileInFolder(folderId: string, fileId: string) {
     if ((err as { code?: number | string }).code == 404) return null;
     throw err;
   }
+}
+
+/** The bytes of one file in the folder, for an admin to view or download. */
+export async function fetchFileContent(folderId: string, fileId: string, range: string | null) {
+  const file = await findFileInFolder(folderId, fileId);
+  // Google's own document types have no bytes to download.
+  if (!file?.id || file.mimeType?.startsWith("application/vnd.google-apps")) return null;
+  const { token } = await ownerAuth().getAccessToken();
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${file.id}?alt=media&supportsAllDrives=true`,
+    { headers: { Authorization: `Bearer ${token}`, ...(range ? { Range: range } : {}) } },
+  );
+  if (!res.ok || !res.body) return null;
+  return {
+    name: file.name ?? "file",
+    mimeType: file.mimeType ?? "application/octet-stream",
+    res,
+  };
 }
 
 /** Moves a file to the Drive trash (recoverable). False if it is not theirs. */

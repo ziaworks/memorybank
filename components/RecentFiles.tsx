@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Pagination from "@/components/Pagination";
+import { focusRing, smallButton } from "@/components/ui";
 import { formatBytes } from "@/lib/format";
 
 const PAGE_SIZE = 25;
@@ -12,10 +14,6 @@ type FileRow = {
   size: number | null;
   hasThumbnail: boolean;
 };
-
-const focusRing =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-ink";
-const smallButton = `min-h-10 min-w-10 border-2 border-orange px-3 text-sm font-bold text-orange-ink transition enabled:hover:bg-tint disabled:cursor-not-allowed disabled:opacity-45 ${focusRing}`;
 
 /** The picture Drive made of the file, or its extension when there is none. */
 function Thumbnail({ file }: { file: FileRow }) {
@@ -45,14 +43,6 @@ function Thumbnail({ file }: { file: FileRow }) {
       className={`${box} object-cover`}
     />
   );
-}
-
-/** Page numbers to offer, with "gap" where some are skipped. */
-function pageList(current: number, total: number): (number | "gap")[] {
-  const wanted = Array.from({ length: total }, (_, i) => i + 1).filter(
-    (n) => total <= 7 || n === 1 || n === total || Math.abs(n - current) <= 1,
-  );
-  return wanted.flatMap((n, i) => (i > 0 && n - wanted[i - 1] > 1 ? ["gap" as const, n] : [n]));
 }
 
 export default function RecentFiles({
@@ -195,46 +185,7 @@ export default function RecentFiles({
           ))}
         </ul>
       )}
-      {totalPages > 1 && (
-        <nav aria-label="Saved files pages" className="mt-3 flex flex-wrap justify-center gap-2">
-          <button
-            type="button"
-            onClick={() => goTo(current - 1)}
-            disabled={current === 1}
-            aria-label="Previous page"
-            className={smallButton}
-          >
-            ‹
-          </button>
-          {pageList(current, totalPages).map((n, i) =>
-            n === "gap" ? (
-              <span key={`gap-${i}`} className="self-center px-1 text-orange-ink">
-                …
-              </span>
-            ) : (
-              <button
-                key={n}
-                type="button"
-                onClick={() => goTo(n)}
-                aria-label={`Page ${n}`}
-                aria-current={n === current ? "page" : undefined}
-                className={`${smallButton} ${n === current ? "bg-orange-deep text-ink!" : ""}`}
-              >
-                {n}
-              </button>
-            ),
-          )}
-          <button
-            type="button"
-            onClick={() => goTo(current + 1)}
-            disabled={current === totalPages}
-            aria-label="Next page"
-            className={smallButton}
-          >
-            ›
-          </button>
-        </nav>
-      )}
+      <Pagination current={current} total={totalPages} label="Saved files pages" onChange={goTo} />
     </section>
   );
 }

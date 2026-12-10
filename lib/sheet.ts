@@ -24,6 +24,7 @@ const HEADERS = [
   "Updated By",
   "Phone Number",
   "Release Link",
+  "Role",
 ] as const;
 type Header = (typeof HEADERS)[number];
 
@@ -38,6 +39,7 @@ export type SheetRecord = {
   status?: "Active" | "Removed";
   phone?: string;
   releaseLink?: string;
+  role?: "Admin" | "User";
 };
 
 let cachedId: string | null = null;
@@ -100,12 +102,43 @@ function rowFor(rows: unknown[][], emailColumn: number, email: string): number {
   return rows.findIndex((row, r) => r > 0 && norm(row?.[emailColumn]) === norm(email));
 }
 
-/** The row for `email` keyed by column heading, or null if there is none. */
-export async function findUserRow(email: string): Promise<Record<string, string> | null> {
+/** One row of the sheet, keyed by column heading. */
+export type UserRow = Record<string, string>;
+
+export async function listUserRows(): Promise<UserRow[]> {
   const { rows, header } = await readSheet();
-  const r = rowFor(rows, header.findIndex((h) => norm(h) === "email"), email);
-  if (r < 0) return null;
-  return Object.fromEntries(header.map((h, i) => [h.trim(), String(rows[r][i] ?? "").trim()]));
+  return rows
+    .slice(1)
+    .map((row) =>
+      Object.fromEntries(header.map((h, i) => [h.trim(), String(row[i] ?? "").trim()])),
+    );
+}
+
+/** The row for `email`, or null if there is none. */
+export async function findUserRow(email: string): Promise<UserRow | null> {
+  return (await listUserRows()).find((row) => norm(row.Email) === norm(email)) ?? null;
+}
+
+/**
+ * Rewrites "Assigned Story" wherever it no longer matches, such as after a Story
+ * folder is renamed in Drive. `current` maps each email to its Story's name.
+ */
+export async function syncStoryNames(current: Map<string, string>): Promise<void> {
+  const { sheets, spreadsheetId, range, rows, header } = await readSheet();
+  const emailColumn = header.findIndex((x) => norm(x) === norm("Email"));
+  const storyColumn = header.findIndex((x) => norm(x) === norm("Assigned Story"));
+  if (emailColumn < 0 || storyColumn < 0) return;
+
+  const data = rows.flatMap((row, r) => {
+    const name = r > 0 ? current.get(norm(row[emailColumn])) : undefined;
+    if (name === undefined || String(row[storyColumn] ?? "").trim() === name.trim()) return [];
+    return [{ range: range(`${colLetter(storyColumn)}${r + 1}`), values: [[name]] }];
+  });
+  if (data.length === 0) return;
+  await sheets.spreadsheets.values.batchUpdate({
+    spreadsheetId,
+    requestBody: { valueInputOption: "RAW", data },
+  });
 }
 
 /** Insert or update the row for `rec.email`. Throws on failure (caller decides how loud to be). */
@@ -144,11 +177,15 @@ export async function upsertUserRow(rec: SheetRecord): Promise<void> {
     "Updated By": rec.updatedBy,
     "Phone Number": rec.phone,
     "Release Link": rec.releaseLink,
+    Role: rec.role,
   };
 
   const rowIndex = rowFor(rows, col.Email, rec.email);
   // Someone who signs up before an admin assigns them starts as Pending.
-  if (rowIndex < 0) values.Status ??= "Pending";
+  if (rowIndex < 0) {
+    values.Status ??= "Pending";
+    values.Role ??= "User";
+  }
 
   // Start from the existing row so unrelated columns the admin added survive.
   const out: string[] = Array.from({ length: header.length }, (_, i) =>
