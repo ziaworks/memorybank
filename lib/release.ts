@@ -4,7 +4,7 @@
  * whenever the wording changes.
  */
 export const RELEASE_VERSION = "1";
-export const RELEASE_TITLE = "MemoryBank Release";
+export const RELEASE_TITLE = "MemoryBank Usage Terms";
 
 /** The wording beside the sign-up checkbox; the second part links to the release. */
 export const AGREE_TEXT = "By checking this box I agree to the";

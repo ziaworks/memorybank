@@ -51,7 +51,7 @@ export default function PrivacyPage() {
               <strong>When you sign up</strong>: your first name, last name, email address, phone
               number, and a signed copy of the{" "}
               <Link className={link} href="/release">
-                MemoryBank Release
+                MemoryBank Usage Terms
               </Link>
               .
             </li>
