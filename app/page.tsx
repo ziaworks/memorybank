@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth, signOut } from "@/auth";
 import Headline from "@/components/Headline";
 import PageShell, { navButton } from "@/components/PageShell";
+import SignupDialog from "@/components/SignupDialog";
 import UploadPanel from "@/components/UploadPanel";
 import { isAdminEmail } from "@/lib/admin";
 import { isAuthConfigured } from "@/lib/config";
@@ -19,6 +20,7 @@ export default async function Home() {
   const admin = isAdminEmail(session.user.email);
   let folderName: string | null = null;
   let notAssigned = false;
+  let needsSignup = false;
   let setupError: string | null = null;
 
   if (!isDriveConfigured()) {
@@ -28,6 +30,7 @@ export default async function Home() {
       const ctx = await getUserContext();
       if (ctx.status === "ok") folderName = ctx.folder.name;
       else if (ctx.status === "not_assigned") notAssigned = true;
+      else if (ctx.status === "needs_signup") needsSignup = true;
     } catch (err) {
       console.error("[home] could not look up folder", err);
       setupError = "We could not reach Google Drive. Please try again in a moment.";
@@ -40,6 +43,11 @@ export default async function Home() {
       .filter((part): part is string => typeof part === "string" && part.trim() !== "")
       .join(" ") || session.user.email;
 
+  async function signOutAction() {
+    "use server";
+    await signOut({ redirectTo: "/login" });
+  }
+
   return (
     <PageShell>
       <header className="flex flex-col items-center text-center">
@@ -49,12 +57,7 @@ export default async function Home() {
               Admin
             </Link>
           )}
-          <form
-            action={async () => {
-              "use server";
-              await signOut({ redirectTo: "/login" });
-            }}
-          >
+          <form action={signOutAction}>
             <button type="submit" className={navButton}>
               Sign out
             </button>
@@ -79,6 +82,13 @@ export default async function Home() {
           <div role="alert" className="panel mx-auto max-w-xl p-6 text-center text-danger">
             {setupError}
           </div>
+        ) : needsSignup ? (
+          <SignupDialog
+            email={session.user.email}
+            firstName={session.user.firstName ?? ""}
+            lastName={session.user.lastName ?? ""}
+            signOutAction={signOutAction}
+          />
         ) : notAssigned ? (
           <section className="panel mx-auto max-w-xl">
             <h2 className="panel-head font-medium">Almost there</h2>

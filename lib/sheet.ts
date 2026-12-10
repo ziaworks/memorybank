@@ -5,8 +5,8 @@ import { ownerAuth, q, requireEnv } from "@/lib/drive";
 
 /**
  * Keeps the "MemoryBank_User_Database" Google Sheet (in the root folder) in
- * sync with admin assignments. Drive folder metadata is the source of truth
- * for access; the sheet is a readable record for humans.
+ * sync with sign-ups and admin assignments. Drive folder metadata is the source
+ * of truth for folder access; the sheet is the record of who has signed up.
  *
  * Columns are matched by header name, so existing columns/ordering are kept
  * and any missing ones are appended to the right of row 1.
@@ -22,6 +22,8 @@ const HEADERS = [
   "Status",
   "Updated At",
   "Updated By",
+  "Phone Number",
+  "Release Link",
 ] as const;
 type Header = (typeof HEADERS)[number];
 
@@ -29,10 +31,13 @@ export type SheetRecord = {
   firstName: string;
   lastName: string;
   email: string;
-  story: string;
-  folder: string;
-  status: "Active" | "Removed";
   updatedBy: string;
+  /** Left out, these keep whatever the row already says. */
+  story?: string;
+  folder?: string;
+  status?: "Active" | "Removed";
+  phone?: string;
+  releaseLink?: string;
 };
 
 let cachedId: string | null = null;
@@ -68,8 +73,7 @@ function colLetter(index: number): string {
 
 const norm = (s: unknown) => String(s ?? "").trim().toLowerCase();
 
-/** Insert or update the row for `rec.email`. Throws on failure (caller decides how loud to be). */
-export async function upsertUserRow(rec: SheetRecord): Promise<void> {
+async function readSheet() {
   const spreadsheetId = await findSpreadsheetId();
   // The sheets client accepts the same google-auth-library client.
   const sheets = gsheets({ version: "v4", auth: ownerAuth() as never });
@@ -87,6 +91,26 @@ export async function upsertUserRow(rec: SheetRecord): Promise<void> {
   });
   const rows = got.data.values ?? [];
   const header = (rows[0] ?? []).map((h) => String(h ?? ""));
+  return { sheets, spreadsheetId, range, rows, header };
+}
+
+/** Index of the row for `email` (skipping the header row), or -1. */
+function rowFor(rows: unknown[][], emailColumn: number, email: string): number {
+  if (emailColumn < 0) return -1;
+  return rows.findIndex((row, r) => r > 0 && norm(row?.[emailColumn]) === norm(email));
+}
+
+/** The row for `email` keyed by column heading, or null if there is none. */
+export async function findUserRow(email: string): Promise<Record<string, string> | null> {
+  const { rows, header } = await readSheet();
+  const r = rowFor(rows, header.findIndex((h) => norm(h) === "email"), email);
+  if (r < 0) return null;
+  return Object.fromEntries(header.map((h, i) => [h.trim(), String(rows[r][i] ?? "").trim()]));
+}
+
+/** Insert or update the row for `rec.email`. Throws on failure (caller decides how loud to be). */
+export async function upsertUserRow(rec: SheetRecord): Promise<void> {
+  const { sheets, spreadsheetId, range, rows, header } = await readSheet();
 
   // Map each wanted header to a column, appending any that are missing.
   const col = {} as Record<Header, number>;
@@ -109,7 +133,7 @@ export async function upsertUserRow(rec: SheetRecord): Promise<void> {
     });
   }
 
-  const values: Record<Header, string> = {
+  const values: Record<Header, string | undefined> = {
     "First Name": rec.firstName,
     "Last Name": rec.lastName,
     Email: rec.email.toLowerCase(),
@@ -118,22 +142,22 @@ export async function upsertUserRow(rec: SheetRecord): Promise<void> {
     Status: rec.status,
     "Updated At": new Date().toISOString(),
     "Updated By": rec.updatedBy,
+    "Phone Number": rec.phone,
+    "Release Link": rec.releaseLink,
   };
 
-  // Find an existing row for this email (skip the header row).
-  let rowIndex = -1;
-  for (let r = 1; r < rows.length; r++) {
-    if (norm(rows[r]?.[col.Email]) === norm(rec.email)) {
-      rowIndex = r;
-      break;
-    }
-  }
+  const rowIndex = rowFor(rows, col.Email, rec.email);
+  // Someone who signs up before an admin assigns them starts as Pending.
+  if (rowIndex < 0) values.Status ??= "Pending";
 
   // Start from the existing row so unrelated columns the admin added survive.
   const out: string[] = Array.from({ length: header.length }, (_, i) =>
     rowIndex >= 0 ? String(rows[rowIndex]?.[i] ?? "") : "",
   );
-  for (const h of HEADERS) out[col[h]] = values[h];
+  for (const h of HEADERS) {
+    const value = values[h];
+    if (value !== undefined) out[col[h]] = value;
+  }
 
   const last = colLetter(header.length - 1);
   if (rowIndex >= 0) {

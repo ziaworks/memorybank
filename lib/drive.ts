@@ -81,14 +81,63 @@ export async function listStories(): Promise<Story[]> {
   const root = requireEnv("DRIVE_ROOT_FOLDER_ID");
   const res = await drive.files.list({
     q: `'${q(root)}' in parents and mimeType='${FOLDER_MIME}' and trashed=false`,
-    fields: "files(id,name)",
+    fields: "files(id,name,appProperties)",
     orderBy: "name_natural",
     pageSize: 100,
     spaces: "drive",
     supportsAllDrives: true,
     includeItemsFromAllDrives: true,
   });
-  return (res.data.files ?? []).map((f) => ({ id: f.id!, name: f.name ?? "Untitled" }));
+  return (res.data.files ?? [])
+    .filter((f) => f.appProperties?.kind !== RELEASES_KIND)
+    .map((f) => ({ id: f.id!, name: f.name ?? "Untitled" }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Signed releases: one document per person, in a folder of their own. */
+/* ------------------------------------------------------------------ */
+
+// Marks the folder so it is not mistaken for a Story.
+const RELEASES_KIND = "releases";
+
+async function releasesFolderId(): Promise<string> {
+  const drive = driveClient();
+  const root = requireEnv("DRIVE_ROOT_FOLDER_ID");
+  const found = await drive.files.list({
+    q: `'${q(root)}' in parents and mimeType='${FOLDER_MIME}' and trashed=false and appProperties has { key='kind' and value='${RELEASES_KIND}' }`,
+    fields: "files(id)",
+    pageSize: 1,
+    spaces: "drive",
+    supportsAllDrives: true,
+    includeItemsFromAllDrives: true,
+  });
+  if (found.data.files?.[0]?.id) return found.data.files[0].id;
+  const created = await drive.files.create({
+    requestBody: {
+      name: "Signed Releases",
+      mimeType: FOLDER_MIME,
+      parents: [root],
+      appProperties: { kind: RELEASES_KIND },
+    },
+    fields: "id",
+    supportsAllDrives: true,
+  });
+  return created.data.id!;
+}
+
+/** Saves `text` as a Google Doc and returns its link. */
+export async function saveSignedRelease(name: string, text: string): Promise<string> {
+  const res = await driveClient().files.create({
+    requestBody: {
+      name,
+      mimeType: "application/vnd.google-apps.document",
+      parents: [await releasesFolderId()],
+    },
+    media: { mimeType: "text/plain", body: text },
+    fields: "id,webViewLink",
+    supportsAllDrives: true,
+  });
+  return res.data.webViewLink ?? `https://docs.google.com/document/d/${res.data.id}`;
 }
 
 /* ------------------------------------------------------------------ */

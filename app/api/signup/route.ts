@@ -1,0 +1,54 @@
+import { NextResponse } from "next/server";
+import { auth } from "@/auth";
+import { completeSignup, hasSigned } from "@/lib/signup";
+
+/** Digits with the usual punctuation, e.g. "+1 (505) 555-0123". */
+function isPhone(value: string): boolean {
+  const digits = value.replace(/\D/g, "").length;
+  return /^\+?[\d\s().-]+$/.test(value) && digits >= 7 && digits <= 15;
+}
+
+export async function POST(req: Request) {
+  const session = await auth();
+  // The email always comes from the sign-in, never from the form.
+  const email = session?.user?.email?.toLowerCase();
+  if (!email) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+
+  try {
+    const body = (await req.json()) as {
+      firstName?: string;
+      lastName?: string;
+      phone?: string;
+      agreed?: boolean;
+    };
+    const clean = (value: unknown) =>
+      String(value ?? "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 50);
+    const firstName = clean(body.firstName);
+    const lastName = clean(body.lastName);
+    const phone = clean(body.phone);
+
+    if (!firstName || !lastName) {
+      return NextResponse.json({ error: "Enter your first and last name." }, { status: 400 });
+    }
+    if (!isPhone(phone)) {
+      return NextResponse.json({ error: "Enter a valid phone number." }, { status: 400 });
+    }
+    if (body.agreed !== true) {
+      return NextResponse.json({ error: "Tick the box to agree to the release." }, { status: 400 });
+    }
+
+    if (!(await hasSigned(email))) {
+      await completeSignup({ email, firstName, lastName, phone });
+    }
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("[signup]", err);
+    return NextResponse.json(
+      { error: "We could not save your sign-up. Please try again." },
+      { status: 500 },
+    );
+  }
+}

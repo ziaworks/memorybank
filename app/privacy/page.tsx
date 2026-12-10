@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 const CONTACT = "arlo.rosner@gmail.com";
-const UPDATED = "December 7, 2026";
+const UPDATED = "December 9, 2026";
 
 const link = "underline underline-offset-4 hover:text-orange-ink";
 
@@ -46,6 +46,14 @@ export default function PrivacyPage() {
             <li>
               <strong>If you sign in with email instead</strong>: the first name, last name and
               email address you type. Resend, an email service, delivers your sign-in link.
+            </li>
+            <li>
+              <strong>When you sign up</strong>: your first name, last name, email address, phone
+              number, and a signed copy of the{" "}
+              <Link className={link} href="/release">
+                MemoryBank Release
+              </Link>
+              .
             </li>
             <li>
               <strong>Your folder assignment</strong>: your first name, last name, email address,

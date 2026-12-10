@@ -227,8 +227,8 @@ export default function AdminPanel({
             <ul className="space-y-3">
               {assignments.map((a) => (
                 <li key={a.folderId} className="border-2 border-orange p-3 sm:p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-                    <div className="min-w-0">
+                  <div className="flex flex-col items-start gap-y-1 sm:flex-row sm:justify-between sm:gap-x-4">
+                    <div className="min-w-0 max-w-full">
                       <p className="truncate font-semibold">{a.folderName}</p>
                       <p className="truncate text-sm text-ink/75">{a.email}</p>
                     </div>
