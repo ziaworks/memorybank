@@ -70,8 +70,9 @@
   --tint: color-mix(in srgb, #f15525 12%, #f3ead7); /* hover / drag highlight */
   --danger: #9c1c1c;
   --success: #1e7a34; /* the check mark on a finished upload */
-  --round-panel: 1.25rem; /* sections and pop-ups */
-  --round-box: 0.875rem; /* cards, fields, messages */
+  --round-panel: 0.5rem; /* sections and pop-ups */
+  --round-box: 0.375rem; /* cards, fields, messages */
+  --round-button: 0.375rem; /* subtle, so buttons read as rectangles */
   --font-body: "Weidemann ITC Pro", var(--font-lora), Georgia, serif;
   --font-heading: var(--font-lora), Georgia, "Times New Roman", serif;
 }
@@ -169,15 +170,15 @@ h3,
 
 /* Small outlined things, like a file's thumbnail. */
 .border {
-  border-radius: 0.5rem;
+  border-radius: 0.25rem;
 }
 
-/* Buttons, and anything else drawn as one, are pill-shaped. */
+/* Buttons, and anything else drawn as one. */
 button,
 button.border-2,
 a.border-2,
 label.border-2 {
-  border-radius: 9999px;
+  border-radius: var(--round-button);
 }
 
 [role="progressbar"] {

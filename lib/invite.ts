@@ -17,7 +17,7 @@ export function inviteMessage({ to, firstName, isAdmin, url }: Invite) {
   const intro = isAdmin
     ? "You've been invited to MemoryBank, a place to share the photos, videos and files that hold your memories."
     : "Welcome to your MemoryBank!";
-  const how = `To get started, open MemoryBank and sign in with this email address: ${to}`;
+  const how = `To get started, open MemoryBank and sign in with this email address: ${to} OR you can sign in with your Gmail address`;
   const button = isAdmin ? "Open MemoryBank" : "Open your MemoryBank";
   // Only admins get a line under the button.
   const after = isAdmin
@@ -37,7 +37,7 @@ export function inviteMessage({ to, firstName, isAdmin, url }: Invite) {
 ${paragraph(hello)}
 ${paragraph(intro)}
 ${paragraph(how)}
-<p style="margin:24px 0;text-align:center"><a href="${escape(url)}" style="display:inline-block;background:#f15525;border:2px solid #4d4222;color:#000000;font-weight:bold;font-size:16px;text-decoration:none;padding:14px 28px">${button}</a></p>
+<p style="margin:24px 0;text-align:center"><a href="${escape(url)}" style="display:inline-block;background:#f15525;border:2px solid #4d4222;border-radius:6px;color:#000000;font-weight:bold;font-size:16px;text-decoration:none;padding:14px 28px">${button}</a></p>
 ${after ? paragraph(after) : ""}
 </div>`,
   };
