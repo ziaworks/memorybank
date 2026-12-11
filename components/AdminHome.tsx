@@ -76,7 +76,7 @@ export default async function AdminHome({ adminFolders = false }: { adminFolders
           <Headline size="page" />
         )}
         <p className="mt-2 text-balance text-base leading-relaxed sm:text-lg">
-          Choose a person to see what they&rsquo;ve added.
+          Choose a Person to see their MemoryBank
         </p>
       </header>
 
@@ -101,7 +101,8 @@ export default async function AdminHome({ adminFolders = false }: { adminFolders
                     className="panel w-full md:w-[calc((100%-1rem)/2)] lg:w-[calc((100%-2rem)/3)]"
                   >
                     <h2 className="panel-head font-medium [overflow-wrap:anywhere]">
-                      {story.name} ({members.length})
+                      {story.name}
+                      {members.length > 1 && ` (${members.length})`}
                     </h2>
                     {members.length === 0 ? (
                       <p className="px-4 py-4 text-center text-ink/70">No users yet.</p>

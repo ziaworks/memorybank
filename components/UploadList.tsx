@@ -7,7 +7,6 @@ type Props = {
   jobs: JobView[];
   onCancel: (id: string) => void;
   onRetry: (id: string) => void;
-  onClear: () => void;
 };
 
 const SOURCE_LABEL = { device: "Device", google: "Google Drive", dropbox: "Dropbox" } as const;
@@ -31,20 +30,12 @@ function statusText(j: JobView): string {
   }
 }
 
-export default function UploadList({ jobs, onCancel, onRetry, onClear }: Props) {
+export default function UploadList({ jobs, onCancel, onRetry }: Props) {
   if (jobs.length === 0) return null;
-  const hasFinished = jobs.some((j) => j.status === "done" || j.status === "cancelled");
 
   return (
     <section aria-label="Uploads" className="mb-6">
-      <div className="mb-2 flex items-center justify-between">
-        <h3 className="label">Uploading:</h3>
-        {hasFinished && (
-          <button type="button" onClick={onClear} className="label underline-offset-4 hover:underline">
-            Clear finished
-          </button>
-        )}
-      </div>
+      <h3 className="label mb-2">Uploading:</h3>
       <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
         {jobs.map((j) => (
           <li key={j.id} className="border-2 border-orange px-4 py-3">
@@ -77,7 +68,7 @@ export default function UploadList({ jobs, onCancel, onRetry, onClear }: Props) 
                 </button>
               )}
               {j.status === "done" && (
-                <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-orange-ink" fill="none" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round">
+                <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-success" fill="none" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round">
                   <path d="m5 12.5 4.5 4.5L19 7.5" />
                 </svg>
               )}

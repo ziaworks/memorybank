@@ -92,7 +92,7 @@ export default function AdminBar({
               Add new user
             </button>
             <Link href="/admin/users" onClick={() => setOpen(false)} className={item}>
-              Users
+              User List
             </Link>
             <Link
               href={inAdminFolders ? "/" : "/admin/folders"}
@@ -102,7 +102,7 @@ export default function AdminBar({
               {inAdminFolders ? "Story Folders" : "Admin Folders"}
             </Link>
             <Link href="/portal" onClick={() => setOpen(false)} className={item}>
-              Access my portal
+              Access my MemoryBank
             </Link>
             <form action={signOutAction}>
               <button type="submit" className={item}>

@@ -69,6 +69,7 @@
   --peach: color-mix(in srgb, #f15525 60%, #f3ead7); /* footer wordmark */
   --tint: color-mix(in srgb, #f15525 12%, #f3ead7); /* hover / drag highlight */
   --danger: #9c1c1c;
+  --success: #1e7a34; /* the check mark on a finished upload */
   --font-body: "Weidemann ITC Pro", var(--font-lora), Georgia, serif;
   --font-heading: var(--font-lora), Georgia, "Times New Roman", serif;
 }
@@ -83,6 +84,7 @@
   --color-peach: var(--peach);
   --color-tint: var(--tint);
   --color-danger: var(--danger);
+  --color-success: var(--success);
   --font-serif: var(--font-heading);
   --font-sans: var(--font-body);
 }

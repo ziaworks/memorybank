@@ -20,8 +20,7 @@ export default function UploadPanel() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const onJobDone = useCallback(() => setRefreshKey((k) => k + 1), []);
-  const { jobs, addFiles, addDriveFiles, addDropboxFiles, cancel, retry, clearFinished } =
-    useUploader(onJobDone);
+  const { jobs, addFiles, addDriveFiles, addDropboxFiles, cancel, retry } = useUploader(onJobDone);
 
   const browse = () => inputRef.current?.click();
 
@@ -94,7 +93,7 @@ export default function UploadPanel() {
           Your folder
         </h2>
         <div className="p-4 sm:p-5">
-          <UploadList jobs={jobs} onCancel={cancel} onRetry={retry} onClear={clearFinished} />
+          <UploadList jobs={jobs} onCancel={cancel} onRetry={retry} />
           <RecentFiles refreshKey={refreshKey} hasUploads={jobs.length > 0} />
         </div>
       </section>

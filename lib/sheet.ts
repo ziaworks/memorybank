@@ -8,6 +8,10 @@ import { ownerAuth, q, requireEnv } from "@/lib/drive";
  * sync with sign-ups and admin assignments. Drive folder metadata is the source
  * of truth for folder access; the sheet is the record of who has signed up.
  *
+ * Admins are listed on the "Admin List" tab and everyone else on "User List",
+ * and a row moves across when someone's role changes. Without an admin tab,
+ * everyone shares the first one.
+ *
  * Columns are matched by header name, so existing columns/ordering are kept
  * and any missing ones are appended to the right of row 1.
  */
@@ -75,6 +79,15 @@ function colLetter(index: number): string {
 
 const norm = (s: unknown) => String(s ?? "").trim().toLowerCase();
 
+/** `rows` includes the header row. */
+type Tab = { sheetId: number; title: string; header: string[]; rows: string[][] };
+
+const inTab = (tab: Tab | { title: string }, cells: string) =>
+  `'${tab.title.replace(/'/g, "''")}'!${cells}`;
+
+const columnOf = (header: string[], name: string) =>
+  header.findIndex((x) => norm(x) === norm(name));
+
 async function readSheet() {
   const spreadsheetId = await findSpreadsheetId();
   // The sheets client accepts the same google-auth-library client.
@@ -82,36 +95,47 @@ async function readSheet() {
 
   const meta = await sheets.spreadsheets.get({
     spreadsheetId,
-    fields: "sheets.properties.title",
+    fields: "sheets.properties(sheetId,title)",
   });
-  const title = meta.data.sheets?.[0]?.properties?.title ?? "Sheet1";
-  const range = (a1: string) => `'${title.replace(/'/g, "''")}'!${a1}`;
+  const all = (meta.data.sheets ?? []).map((s) => ({
+    sheetId: s.properties?.sheetId ?? 0,
+    title: s.properties?.title ?? "Sheet1",
+  }));
+  const adminTab = all.find((t) => /admin/i.test(t.title));
+  const others = all.filter((t) => t !== adminTab);
+  const userTab = others.find((t) => /user/i.test(t.title)) ?? others[0] ?? all[0];
+  const wanted = adminTab && adminTab !== userTab ? [userTab, adminTab] : [userTab];
 
-  const got = await sheets.spreadsheets.values.get({
+  const got = await sheets.spreadsheets.values.batchGet({
     spreadsheetId,
-    range: range("A:Z"),
+    ranges: wanted.map((t) => inTab(t, "A:Z")),
   });
-  const rows = got.data.values ?? [];
-  const header = (rows[0] ?? []).map((h) => String(h ?? ""));
-  return { sheets, spreadsheetId, range, rows, header };
+  const tabs: Tab[] = wanted.map((t, i) => {
+    const rows = (got.data.valueRanges?.[i]?.values ?? []).map((row) =>
+      row.map((v) => String(v ?? "")),
+    );
+    return { ...t, header: rows[0] ?? [], rows };
+  });
+  return { sheets, spreadsheetId, tabs, users: tabs[0], admins: tabs[1] ?? tabs[0] };
 }
 
 /** Index of the row for `email` (skipping the header row), or -1. */
-function rowFor(rows: unknown[][], emailColumn: number, email: string): number {
-  if (emailColumn < 0) return -1;
-  return rows.findIndex((row, r) => r > 0 && norm(row?.[emailColumn]) === norm(email));
+function rowFor(tab: Tab, email: string): number {
+  const column = columnOf(tab.header, "Email");
+  if (column < 0) return -1;
+  return tab.rows.findIndex((row, r) => r > 0 && norm(row[column]) === norm(email));
 }
 
 /** One row of the sheet, keyed by column heading. */
 export type UserRow = Record<string, string>;
 
+const toRow = (header: string[], row: string[]): UserRow =>
+  Object.fromEntries(header.map((h, i) => [h.trim(), (row[i] ?? "").trim()]));
+
+/** Everyone, from both tabs. */
 export async function listUserRows(): Promise<UserRow[]> {
-  const { rows, header } = await readSheet();
-  return rows
-    .slice(1)
-    .map((row) =>
-      Object.fromEntries(header.map((h, i) => [h.trim(), String(row[i] ?? "").trim()])),
-    );
+  const { tabs } = await readSheet();
+  return tabs.flatMap((tab) => tab.rows.slice(1).map((row) => toRow(tab.header, row)));
 }
 
 /** The row for `email`, or null if there is none. */
@@ -124,15 +148,16 @@ export async function findUserRow(email: string): Promise<UserRow | null> {
  * folder is renamed in Drive. `current` maps each email to its Story's name.
  */
 export async function syncStoryNames(current: Map<string, string>): Promise<void> {
-  const { sheets, spreadsheetId, range, rows, header } = await readSheet();
-  const emailColumn = header.findIndex((x) => norm(x) === norm("Email"));
-  const storyColumn = header.findIndex((x) => norm(x) === norm("Assigned to"));
-  if (emailColumn < 0 || storyColumn < 0) return;
-
-  const data = rows.flatMap((row, r) => {
-    const name = r > 0 ? current.get(norm(row[emailColumn])) : undefined;
-    if (name === undefined || String(row[storyColumn] ?? "").trim() === name.trim()) return [];
-    return [{ range: range(`${colLetter(storyColumn)}${r + 1}`), values: [[name]] }];
+  const { sheets, spreadsheetId, tabs } = await readSheet();
+  const data = tabs.flatMap((tab) => {
+    const emailColumn = columnOf(tab.header, "Email");
+    const storyColumn = columnOf(tab.header, "Assigned to");
+    if (emailColumn < 0 || storyColumn < 0) return [];
+    return tab.rows.flatMap((row, r) => {
+      const name = r > 0 ? current.get(norm(row[emailColumn])) : undefined;
+      if (name === undefined || (row[storyColumn] ?? "").trim() === name.trim()) return [];
+      return [{ range: inTab(tab, `${colLetter(storyColumn)}${r + 1}`), values: [[name]] }];
+    });
   });
   if (data.length === 0) return;
   await sheets.spreadsheets.values.batchUpdate({
@@ -143,27 +168,31 @@ export async function syncStoryNames(current: Map<string, string>): Promise<void
 
 /** Insert or update the row for `rec.email`. Throws on failure (caller decides how loud to be). */
 export async function upsertUserRow(rec: SheetRecord): Promise<void> {
-  const { sheets, spreadsheetId, range, rows, header } = await readSheet();
+  const { sheets, spreadsheetId, tabs, users, admins } = await readSheet();
+  const found = tabs.flatMap((tab) => {
+    const index = rowFor(tab, rec.email);
+    return index < 0 ? [] : [{ tab, index, row: toRow(tab.header, tab.rows[index]) }];
+  });
 
-  // Map each wanted header to a column, appending any that are missing.
-  const col = {} as Record<Header, number>;
-  let headerChanged = header.length === 0;
-  for (const h of HEADERS) {
-    let i = header.findIndex((x) => norm(x) === norm(h));
-    if (i < 0) {
-      header.push(h);
-      i = header.length - 1;
-      headerChanged = true;
+  // Their role decides the tab. A row with no role stays where it is.
+  const role = rec.role ?? found.find((f) => f.row.Role)?.row.Role;
+  const target = role ? (norm(role) === "admin" ? admins : users) : (found[0]?.tab ?? users);
+  const existing = found.find((f) => f.tab === target);
+  const elsewhere = found.filter((f) => f.tab !== target);
+
+  const header = [...target.header];
+  const columnFor = (name: string) => {
+    const i = columnOf(header, name);
+    return i >= 0 ? i : header.push(name) - 1;
+  };
+
+  // Start from the existing row so unrelated columns the admin added survive.
+  const out: string[] = existing ? [...target.rows[existing.index]] : [];
+  // A row coming from the other tab brings everything in it.
+  for (const { row } of elsewhere) {
+    for (const [name, value] of Object.entries(row)) {
+      if (name && value) out[columnFor(name)] ||= value;
     }
-    col[h] = i;
-  }
-  if (headerChanged) {
-    await sheets.spreadsheets.values.update({
-      spreadsheetId,
-      range: range(`A1:${colLetter(header.length - 1)}1`),
-      valueInputOption: "RAW",
-      requestBody: { values: [header] },
-    });
   }
 
   const values: Record<Header, string | undefined> = {
@@ -179,38 +208,57 @@ export async function upsertUserRow(rec: SheetRecord): Promise<void> {
     "Release Link": rec.releaseLink,
     Role: rec.role,
   };
-
-  const rowIndex = rowFor(rows, col.Email, rec.email);
   // Someone who signs up before an admin assigns them starts as Pending.
-  if (rowIndex < 0) {
+  if (found.length === 0) {
     values.Status ??= "Pending";
     values.Role ??= "User";
   }
-
-  // Start from the existing row so unrelated columns the admin added survive.
-  const out: string[] = Array.from({ length: header.length }, (_, i) =>
-    rowIndex >= 0 ? String(rows[rowIndex]?.[i] ?? "") : "",
-  );
   for (const h of HEADERS) {
+    const i = columnFor(h);
     const value = values[h];
-    if (value !== undefined) out[col[h]] = value;
+    if (value !== undefined) out[i] = value;
   }
 
+  // Headings the tab is missing go on the right of row 1.
   const last = colLetter(header.length - 1);
-  if (rowIndex >= 0) {
+  if (header.length > target.header.length) {
     await sheets.spreadsheets.values.update({
       spreadsheetId,
-      range: range(`A${rowIndex + 1}:${last}${rowIndex + 1}`),
+      range: inTab(target, `A1:${last}1`),
       valueInputOption: "RAW",
-      requestBody: { values: [out] },
+      requestBody: { values: [header] },
+    });
+  }
+
+  const cells = header.map((_, i) => out[i] ?? "");
+  if (existing) {
+    await sheets.spreadsheets.values.update({
+      spreadsheetId,
+      range: inTab(target, `A${existing.index + 1}:${last}${existing.index + 1}`),
+      valueInputOption: "RAW",
+      requestBody: { values: [cells] },
     });
   } else {
     await sheets.spreadsheets.values.append({
       spreadsheetId,
-      range: range(`A:${last}`),
+      range: inTab(target, `A:${last}`),
       valueInputOption: "RAW",
       insertDataOption: "INSERT_ROWS",
-      requestBody: { values: [out] },
+      requestBody: { values: [cells] },
+    });
+  }
+
+  // Only once it is safely written, take the old row off the other tab.
+  if (elsewhere.length) {
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        requests: elsewhere.map(({ tab, index }) => ({
+          deleteDimension: {
+            range: { sheetId: tab.sheetId, dimension: "ROWS", startIndex: index, endIndex: index + 1 },
+          },
+        })),
+      },
     });
   }
 }

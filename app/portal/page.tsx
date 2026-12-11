@@ -5,9 +5,9 @@ import { requireAdminPage } from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "My portal | MemoryBank" };
+export const metadata = { title: "My MemoryBank" };
 
-/** An admin's own upload portal. For everyone else it is the home page. */
+/** An admin's own MemoryBank. For everyone else it is the home page. */
 export default async function PortalPage() {
   await requireAdminPage();
   const session = await auth();

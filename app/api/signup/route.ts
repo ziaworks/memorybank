@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { completeSignup, hasSigned } from "@/lib/signup";
+import { isAdminEmail } from "@/lib/admin";
+import { completeSignup, ensureAdminMemoryBank, hasSigned } from "@/lib/signup";
 
 /** Digits with the usual punctuation, e.g. "+1 (505) 555-0123". */
 function isPhone(value: string): boolean {
@@ -40,8 +41,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Tick the box to agree to the release." }, { status: 400 });
     }
 
+    // An admin's MemoryBank is made as they sign, so the release is filed in it.
+    const own = (await isAdminEmail(email))
+      ? await ensureAdminMemoryBank({ email, firstName, lastName })
+      : undefined;
     if (!(await hasSigned(email))) {
-      await completeSignup({ email, firstName, lastName, phone });
+      await completeSignup({ email, firstName, lastName, phone }, own);
     }
     return NextResponse.json({ ok: true });
   } catch (err) {

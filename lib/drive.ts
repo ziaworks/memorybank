@@ -241,11 +241,11 @@ export async function saveSignedRelease(
   email: string,
   name: string,
   text: string,
+  /** Their Story, if their folder was only just made and Drive may not list it yet. */
+  knownStoryId?: string,
 ): Promise<string> {
-  const folder = await findUserFolder(email, { fresh: true });
-  const parent = folder
-    ? await releasesFolderIn(folder.storyId)
-    : requireEnv("DRIVE_ROOT_FOLDER_ID");
+  const storyId = knownStoryId ?? (await findUserFolder(email, { fresh: true }))?.storyId;
+  const parent = storyId ? await releasesFolderIn(storyId) : requireEnv("DRIVE_ROOT_FOLDER_ID");
   const res = await driveClient().files.create({
     requestBody: {
       name,

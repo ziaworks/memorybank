@@ -27,12 +27,15 @@ type JobInternal = {
 };
 
 const CONCURRENCY = 3;
+// How long a finished file stays on the list.
+const CLEAR_AFTER_MS = 2000;
 
 export function useUploader(onJobDone?: () => void) {
   const [jobs, setJobs] = useState<JobView[]>([]);
   const internals = useRef(new Map<string, JobInternal>());
   const queue = useRef<string[]>([]);
   const active = useRef(0);
+  const clearTimers = useRef(new Map<string, number>());
   const onDone = useRef(onJobDone);
   useEffect(() => {
     onDone.current = onJobDone;
@@ -40,6 +43,15 @@ export function useUploader(onJobDone?: () => void) {
 
   const patch = useCallback((id: string, p: Partial<JobView>) => {
     setJobs((prev) => prev.map((j) => (j.id === id ? { ...j, ...p } : j)));
+  }, []);
+
+  const clearSoon = useCallback((id: string) => {
+    const timer = window.setTimeout(() => {
+      internals.current.delete(id);
+      clearTimers.current.delete(id);
+      setJobs((prev) => prev.filter((j) => j.id !== id));
+    }, CLEAR_AFTER_MS);
+    clearTimers.current.set(id, timer);
   }, []);
 
   const pump = useCallback(function pumpQueue() {
@@ -55,11 +67,13 @@ export function useUploader(onJobDone?: () => void) {
         .run((p) => patch(id, { progress: p }), controller.signal)
         .then(() => {
           patch(id, { status: "done", progress: 1 });
+          clearSoon(id);
           onDone.current?.();
         })
         .catch((err: unknown) => {
           if (controller.signal.aborted) {
             patch(id, { status: "cancelled" });
+            clearSoon(id);
           } else {
             patch(id, {
               status: "error",
@@ -72,7 +86,7 @@ export function useUploader(onJobDone?: () => void) {
           pumpQueue();
         });
     }
-  }, [patch]);
+  }, [patch, clearSoon]);
 
   const enqueue = useCallback(
     (view: Omit<JobView, "id" | "status" | "progress">, run: JobInternal["run"]) => {
@@ -137,15 +151,18 @@ export function useUploader(onJobDone?: () => void) {
       if (qi >= 0) {
         queue.current.splice(qi, 1);
         patch(id, { status: "cancelled" });
+        clearSoon(id);
       } else {
         job.controller?.abort();
       }
     },
-    [patch],
+    [patch, clearSoon],
   );
 
   const retry = useCallback(
     (id: string) => {
+      // A cancelled file retried in time stays on the list.
+      window.clearTimeout(clearTimers.current.get(id));
       patch(id, { status: "queued", progress: 0, error: undefined });
       queue.current.push(id);
       pump();
@@ -153,16 +170,5 @@ export function useUploader(onJobDone?: () => void) {
     [patch, pump],
   );
 
-  const clearFinished = useCallback(() => {
-    setJobs((prev) => {
-      const keep = prev.filter((j) => j.status === "queued" || j.status === "uploading" || j.status === "error");
-      const keepIds = new Set(keep.map((j) => j.id));
-      for (const id of [...internals.current.keys()]) {
-        if (!keepIds.has(id)) internals.current.delete(id);
-      }
-      return keep;
-    });
-  }, []);
-
-  return { jobs, addFiles, addDriveFiles, addDropboxFiles, cancel, retry, clearFinished };
+  return { jobs, addFiles, addDriveFiles, addDropboxFiles, cancel, retry };
 }

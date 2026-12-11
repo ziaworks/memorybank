@@ -7,7 +7,7 @@ import UploadPanel from "@/components/UploadPanel";
 import { signOutAction } from "@/lib/actions";
 import { isDriveConfigured, listStories, type Story } from "@/lib/drive";
 import { getUserContext } from "@/lib/session";
-import { signupName } from "@/lib/signup";
+import { ensureAdminMemoryBank, signupName } from "@/lib/signup";
 
 /** Where someone adds their own memories. Admins reach it from their menu. */
 export default async function Portal({
@@ -17,7 +17,7 @@ export default async function Portal({
   session: Session;
   admin?: boolean;
 }) {
-  let folderName: string | null = null;
+  let hasFolder = false;
   let notAssigned = false;
   // Set when they still have to sign up: the name the form starts with.
   let signup: { firstName: string; lastName: string } | null = null;
@@ -30,20 +30,27 @@ export default async function Portal({
     try {
       if (admin) stories = await listStories();
       const ctx = await getUserContext();
-      if (ctx.status === "ok") folderName = ctx.folder.name;
-      else if (ctx.status === "not_assigned") notAssigned = true;
+      if (ctx.status === "ok") hasFolder = true;
       else if (ctx.status === "needs_signup") signup = await signupName(ctx.email, session.user);
+      else if (ctx.status === "not_assigned") {
+        // An admin who has signed but has no folder gets one now.
+        if (admin) {
+          const name = await signupName(ctx.email, session.user);
+          await ensureAdminMemoryBank({ email: ctx.email, ...name });
+          hasFolder = true;
+        } else {
+          notAssigned = true;
+        }
+      }
     } catch (err) {
       console.error("[portal] could not look up folder", err);
       setupError = "We could not reach Google Drive. Please try again in a moment.";
     }
   }
 
-  // Don't rely on the session typing: skip missing parts instead of printing "undefined".
-  const displayName =
-    [session.user.firstName, session.user.lastName]
-      .filter((part): part is string => typeof part === "string" && part.trim() !== "")
-      .join(" ") || session.user.email;
+  // Don't rely on the session typing: leave the name out instead of printing "undefined".
+  const firstName =
+    typeof session.user.firstName === "string" ? session.user.firstName.trim() : "";
 
   return (
     <PageShell>
@@ -60,13 +67,15 @@ export default async function Portal({
           <Headline size="page" />
         </div>
         <p className="mt-3 max-w-2xl text-balance text-base leading-relaxed [overflow-wrap:anywhere] sm:text-lg">
-          Welcome, <strong>{displayName}</strong>.{" "}
-          {folderName ? (
+          {firstName ? (
             <>
-              Add the photos, videos and files that matter to you. Everything lands safely in your
-              own folder, <em>{folderName}</em>.
+              Welcome, <strong>{firstName}</strong>!
             </>
-          ) : null}
+          ) : (
+            "Welcome!"
+          )}{" "}
+          {hasFolder &&
+            "Add the photos, videos and files that matter to you. Everything lands safely in your own private MemoryBank."}
         </p>
       </header>
 
@@ -91,11 +100,7 @@ export default async function Portal({
                 Your account (<strong>{session.user.email}</strong>) has not been set up for a
                 folder yet, so uploading is turned off.
               </p>
-              <p>
-                {admin
-                  ? "To upload, open the menu, choose “Add new user” and add this email to a Story."
-                  : "Please contact the MemoryBank team and ask them to assign this email."}
-              </p>
+              <p>Please contact the MemoryBank team and ask them to assign this email.</p>
             </div>
           </section>
         ) : (

@@ -7,7 +7,7 @@ import { listUserRows, type UserRow } from "@/lib/sheet";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Users | MemoryBank" };
+export const metadata = { title: "User List | MemoryBank" };
 
 /** Everyone who uses MemoryBank, and whether they are an admin. */
 export default async function UsersPage() {
@@ -45,6 +45,7 @@ export default async function UsersPage() {
       name: name || place?.folderName || "",
       role: admins.has(email) ? "Admin" : "User",
       story: place?.storyName ?? "",
+      storyId: place?.storyId ?? "",
       folderId: place?.folderId ?? null,
       fixed: email === me ? "You" : builtIn.includes(email) ? "Built in" : null,
     };
@@ -60,7 +61,7 @@ export default async function UsersPage() {
     <PageShell>
       <AdminBar stories={stories} />
       <header className="mt-2 text-center">
-        <h1 className="title text-[clamp(2.4rem,7vw,4.5rem)] leading-[1.2]">Users</h1>
+        <h1 className="title text-[clamp(2.4rem,7vw,4.5rem)] leading-[1.2]">User List</h1>
       </header>
 
       <main className="mx-auto mt-6 w-full max-w-2xl sm:mt-8">
@@ -69,7 +70,7 @@ export default async function UsersPage() {
             We could not load the list of users. Please try again.
           </div>
         ) : (
-          <UserList users={users} />
+          <UserList users={users} folders={stories} />
         )}
       </main>
     </PageShell>
