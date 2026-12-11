@@ -72,25 +72,105 @@ export function folderNameFor(user: UserIdentity): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Stories: the main directories inside the MemoryBank root folder.    */
+/* Stories: the folders in the MemoryBank root folder, plus each       */
+/* admin's project folder inside "_ADMIN PROJECT FOLDERS".             */
 /* ------------------------------------------------------------------ */
 
-/** The main directories (Story_1 ... Story_5) directly under the root folder. */
-export async function listStories(): Promise<Story[]> {
-  const drive = driveClient();
-  const root = requireEnv("DRIVE_ROOT_FOLDER_ID");
-  const res = await drive.files.list({
-    q: `'${q(root)}' in parents and mimeType='${FOLDER_MIME}' and trashed=false`,
+const ADMIN_GROUP_NAME = "_ADMIN PROJECT FOLDERS";
+// Marks that folder, so it can be renamed in Drive and still be found.
+const ADMIN_GROUP_KIND = "admin-projects";
+
+type DriveFolder = { id: string; name: string; props: Record<string, string> };
+
+async function foldersIn(parentId: string): Promise<DriveFolder[]> {
+  const res = await driveClient().files.list({
+    q: `'${q(parentId)}' in parents and mimeType='${FOLDER_MIME}' and trashed=false`,
     fields: "files(id,name,appProperties)",
-    orderBy: "name_natural",
-    pageSize: 100,
+    pageSize: 1000,
     spaces: "drive",
     supportsAllDrives: true,
     includeItemsFromAllDrives: true,
   });
-  return (res.data.files ?? [])
-    .filter((f) => f.appProperties?.kind !== RELEASES_KIND)
-    .map((f) => ({ id: f.id!, name: f.name ?? "Untitled" }));
+  return (res.data.files ?? []).map((f) => ({
+    id: f.id!,
+    name: f.name ?? "Untitled",
+    props: f.appProperties ?? {},
+  }));
+}
+
+async function createFolder(
+  name: string,
+  parentId: string,
+  appProperties: Record<string, string>,
+): Promise<string> {
+  const res = await driveClient().files.create({
+    requestBody: { name, mimeType: FOLDER_MIME, parents: [parentId], appProperties },
+    fields: "id",
+    supportsAllDrives: true,
+  });
+  return res.data.id!;
+}
+
+const isAdminGroup = (f: DriveFolder) =>
+  f.props.kind === ADMIN_GROUP_KIND || f.name.trim() === ADMIN_GROUP_NAME;
+
+/** Top-level folders that hold people. */
+const isTopStory = (f: DriveFolder) => !isAdminGroup(f) && f.props.kind !== RELEASES_KIND;
+
+export async function listStories(): Promise<Story[]> {
+  const top = await foldersIn(requireEnv("DRIVE_ROOT_FOLDER_ID"));
+  const group = top.find(isAdminGroup);
+  const projects = group ? await foldersIn(group.id) : [];
+  return [...top.filter(isTopStory), ...projects]
+    .map(({ id, name }) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+}
+
+// "Whitney’s" typed in Drive and "Whitney's" made here are the same name.
+const sameName = (a: string, b: string) => {
+  const plain = (s: string) => s.replace(/’/g, "'").trim().toLowerCase();
+  return plain(a) === plain(b);
+};
+
+/**
+ * Every admin has a project folder inside "_ADMIN PROJECT FOLDERS". Finds
+ * theirs, moving it in if it is still at the top level, or makes a new one.
+ */
+export async function ensureAdminProject(user: UserIdentity): Promise<Story> {
+  const email = user.email.toLowerCase();
+  const root = requireEnv("DRIVE_ROOT_FOLDER_ID");
+  const top = await foldersIn(root);
+  const groupId =
+    top.find(isAdminGroup)?.id ??
+    (await createFolder(ADMIN_GROUP_NAME, root, { kind: ADMIN_GROUP_KIND }));
+  const candidates = [
+    ...(await foldersIn(groupId)).map((f) => ({ ...f, parent: groupId })),
+    ...top.filter(isTopStory).map((f) => ({ ...f, parent: root })),
+  ];
+
+  const first = user.firstName.trim() || email.split("@")[0];
+  const nameFor = (who: string) =>
+    `${who.replace(/[\u0000-\u001f\\/]/g, " ").slice(0, 100)}'s Project Folder`;
+  const usual = nameFor(first);
+  const mine =
+    candidates.find((f) => f.props.adminEmail === email) ??
+    candidates.find((f) => !f.props.adminEmail && sameName(f.name, usual));
+
+  if (mine) {
+    await driveClient().files.update({
+      fileId: mine.id,
+      ...(mine.parent === groupId ? {} : { addParents: groupId, removeParents: mine.parent }),
+      requestBody: { appProperties: { adminEmail: email } },
+      fields: "id",
+      supportsAllDrives: true,
+    });
+    return { id: mine.id, name: mine.name };
+  }
+
+  // Another admin with the same first name already has the short one.
+  const taken = candidates.some((f) => sameName(f.name, usual));
+  const name = taken ? nameFor(`${first} ${user.lastName.trim()}`.trim()) : usual;
+  return { id: await createFolder(name, groupId, { adminEmail: email }), name };
 }
 
 /* ------------------------------------------------------------------ */
@@ -209,10 +289,11 @@ async function uniqueFolderName(base: string, storyId: string, excludeId?: strin
 export async function assignUser(
   user: UserIdentity,
   storyId: string,
+  /** The Story, if it was only just made and may not be listed by Drive yet. */
+  known?: Story,
 ): Promise<{ folderId: string; folderName: string; story: Story; moved: boolean }> {
   const email = user.email.toLowerCase();
-  const stories = await listStories();
-  const story = stories.find((s) => s.id === storyId);
+  const story = known ?? (await listStories()).find((s) => s.id === storyId);
   if (!story) throw new AssignError("That Story folder was not found.");
 
   const drive = driveClient();

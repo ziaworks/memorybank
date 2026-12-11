@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { builtInAdmins, clearAdminCache, requireAdmin } from "@/lib/admin";
-import { listAssignments } from "@/lib/drive";
+import { assignUser, ensureAdminProject, listAssignments } from "@/lib/drive";
 import { findUserRow, upsertUserRow } from "@/lib/sheet";
 
 /** Gives or takes away admin access for someone already in MemoryBank. */
@@ -34,11 +34,23 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "That person was not found." }, { status: 404 });
     }
 
-    await upsertUserRow({
+    const who = {
       email,
       firstName: row?.["First Name"] || assigned?.firstName || "",
       lastName: row?.["Last Name"] || assigned?.lastName || "",
-      status: row?.Status === "Removed" ? "Active" : undefined,
+    };
+    // A new admin gets a project folder. Someone already in a Story stays there.
+    let placed: Awaited<ReturnType<typeof assignUser>> | null = null;
+    if (role === "Admin") {
+      const project = await ensureAdminProject(who);
+      if (!assigned) placed = await assignUser(who, project.id, project);
+    }
+
+    await upsertUserRow({
+      ...who,
+      story: placed?.story.name,
+      folder: placed?.folderName,
+      status: placed || row?.Status === "Removed" ? "Active" : undefined,
       role,
       updatedBy: admin,
     });

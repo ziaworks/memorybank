@@ -95,6 +95,7 @@ export default function AddUserDialog({
           {asAdmin && (
             <p className="mt-2 text-sm leading-relaxed">
               Admins can see every Story and everyone&rsquo;s files, and can add or remove people.
+              They get their own project folder.
             </p>
           )}
         </fieldset>
@@ -143,7 +144,7 @@ export default function AddUserDialog({
             required={!asAdmin}
           >
             <option value="" disabled={!asAdmin}>
-              {asAdmin ? "No Story" : "Choose a Story…"}
+              {asAdmin ? "Their own project folder" : "Choose a Story…"}
             </option>
             {stories.map((s) => (
               <option key={s.id} value={s.id}>
