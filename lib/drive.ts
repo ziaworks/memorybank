@@ -589,6 +589,7 @@ export async function listAssignments(stories?: Story[]): Promise<Assignment[]> 
           folderName: f.name ?? "",
           storyId: s.id,
           storyName: s.name,
+          homeStoryId: f.appProperties!.homeStory,
         }));
     }),
   );
