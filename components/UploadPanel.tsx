@@ -17,8 +17,17 @@ import { useUploader } from "@/lib/useUploader";
 /** A shared admin folder to upload into, with its list of files. */
 type AdminFolder = { id: string; filesTitle: string; files: React.ReactNode };
 
-/** The uploader for your own MemoryBank or, given `adminFolder`, for that folder. */
-export default function UploadPanel({ adminFolder }: { adminFolder?: AdminFolder }) {
+/**
+ * The uploader for your own MemoryBank or, given `adminFolder`, for that folder.
+ * `below` sits under the uploader.
+ */
+export default function UploadPanel({
+  adminFolder,
+  below,
+}: {
+  adminFolder?: AdminFolder;
+  below?: React.ReactNode;
+}) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -58,7 +67,7 @@ export default function UploadPanel({ adminFolder }: { adminFolder?: AdminFolder
 
   return (
     // grid-cols-1 keeps long file names from widening the column past the screen. On wide
-    // screens "Your folder" stretches to match the left panel, which keeps its own height.
+    // screens "Your MemoryBank" stretches to match the left panel, which keeps its own height.
     // An admin folder stays in one column, so its files get the full width.
     <div
       className={
@@ -81,37 +90,40 @@ export default function UploadPanel({ adminFolder }: { adminFolder?: AdminFolder
         }}
       />
 
-      <section className="panel lg:self-start" aria-labelledby="add-heading">
-        <h2 id="add-heading" className="panel-head font-medium">
-          {adminFolder ? "Add files" : "Add your memories"}
-        </h2>
-        <div className="p-4 sm:p-5">
-          <div className="flex flex-col gap-4">
-            <div className="max-sm:order-2">
-              <Dropzone onFiles={addFiles} onBrowse={browse} />
+      <div className="flex min-w-0 flex-col gap-6 lg:self-start">
+        <section className="panel" aria-labelledby="add-heading">
+          <h2 id="add-heading" className="panel-head font-medium">
+            {adminFolder ? "Add files" : "Add your memories"}
+          </h2>
+          <div className="p-4 sm:p-5">
+            <div className="flex flex-col gap-4">
+              <div className="max-sm:order-2">
+                <Dropzone onFiles={addFiles} onBrowse={browse} />
+              </div>
+              <div className="max-sm:order-1">
+                <SourceButtons
+                  onDevice={browse}
+                  onGoogle={() => connect("google")}
+                  onDropbox={() => connect("dropbox")}
+                  googleEnabled={googleConfigured}
+                  dropboxEnabled={dropboxConfigured}
+                  busy={busy}
+                />
+              </div>
             </div>
-            <div className="max-sm:order-1">
-              <SourceButtons
-                onDevice={browse}
-                onGoogle={() => connect("google")}
-                onDropbox={() => connect("dropbox")}
-                googleEnabled={googleConfigured}
-                dropboxEnabled={dropboxConfigured}
-                busy={busy}
-              />
-            </div>
+            {notice && (
+              <p role="alert" className="mt-3 text-sm text-danger">
+                {notice}
+              </p>
+            )}
           </div>
-          {notice && (
-            <p role="alert" className="mt-3 text-sm text-danger">
-              {notice}
-            </p>
-          )}
-        </div>
-      </section>
+        </section>
+        {below}
+      </div>
 
       <section className="panel" aria-labelledby="folder-heading">
         <h2 id="folder-heading" className="panel-head font-medium">
-          {adminFolder ? adminFolder.filesTitle : "Your folder"}
+          {adminFolder ? adminFolder.filesTitle : "Your MemoryBank"}
         </h2>
         <div className="p-4 sm:p-5">
           <UploadList jobs={jobs} onCancel={cancel} onRetry={retry} />

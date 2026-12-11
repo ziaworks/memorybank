@@ -22,6 +22,7 @@ export default function PersonActions({
   isAdmin,
   isSelf,
   isBuiltIn,
+  friendsVisible,
 }: {
   person: Person;
   /** The person's own folder. */
@@ -31,6 +32,8 @@ export default function PersonActions({
   isAdmin: boolean;
   isSelf: boolean;
   isBuiltIn: boolean;
+  /** Whether they can see their own Friends and Family list. */
+  friendsVisible: boolean;
 }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -70,6 +73,12 @@ export default function PersonActions({
     run(async () => {
       await postJson("/api/admin/role", { email: person.email, role });
       return role === "admin" ? "They are now an admin." : "They are no longer an admin.";
+    });
+
+  const setFriendsVisible = (visible: boolean) =>
+    run(async () => {
+      await postJson("/api/admin/friends-visibility", { folderId, visible });
+      return `Their Friends and Family list is now ${visible ? "visible" : "invisible"} to them.`;
     });
 
   const confirm = (question: string, yes: string, onYes: () => void) => (
@@ -119,6 +128,24 @@ export default function PersonActions({
           ))}
         </select>
       </div>
+
+      {!isAdmin && (
+        <div>
+          <label htmlFor="friends-list" className="label mb-1 block">
+            Friends and Family list
+          </label>
+          <select
+            id="friends-list"
+            className={field}
+            value={friendsVisible ? "visible" : "invisible"}
+            disabled={busy}
+            onChange={(e) => setFriendsVisible(e.target.value === "visible")}
+          >
+            <option value="visible">Visible to {person.firstName || "them"}</option>
+            <option value="invisible">Invisible to {person.firstName || "them"}</option>
+          </select>
+        </div>
+      )}
 
       <InviteButton key={person.email} email={person.email} className={`${smallButton} w-full`} />
 

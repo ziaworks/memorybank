@@ -1,11 +1,13 @@
 import type { Session } from "next-auth";
 import AdminBar from "@/components/AdminBar";
+import FriendsAndFamily from "@/components/FriendsAndFamily";
 import Headline from "@/components/Headline";
 import PageShell, { navButton } from "@/components/PageShell";
 import SignupDialog from "@/components/SignupDialog";
 import UploadPanel from "@/components/UploadPanel";
 import { signOutAction } from "@/lib/actions";
 import { isDriveConfigured, listStories, type Story } from "@/lib/drive";
+import { familyOf, type Family } from "@/lib/friends";
 import { getUserContext } from "@/lib/session";
 import { ensureAdminMemoryBank, signupName } from "@/lib/signup";
 
@@ -23,6 +25,8 @@ export default async function Portal({
   let signup: { firstName: string; lastName: string } | null = null;
   let setupError: string | null = null;
   let stories: Story[] = [];
+  // Users, not admins, can invite their friends and family.
+  let family: Family | null = null;
 
   if (!isDriveConfigured()) {
     setupError = "Storage is not configured yet. Add the Drive environment variables (see README).";
@@ -30,8 +34,16 @@ export default async function Portal({
     try {
       if (admin) stories = await listStories();
       const ctx = await getUserContext();
-      if (ctx.status === "ok") hasFolder = true;
-      else if (ctx.status === "needs_signup") signup = await signupName(ctx.email, session.user);
+      if (ctx.status === "ok") {
+        hasFolder = true;
+        if (!admin) {
+          // Uploading still works if this part can't be loaded.
+          family = await familyOf(ctx.folder.id).catch((err) => {
+            console.error("[portal] could not load friends and family", err);
+            return null;
+          });
+        }
+      } else if (ctx.status === "needs_signup") signup = await signupName(ctx.email, session.user);
       else if (ctx.status === "not_assigned") {
         // An admin who has signed but has no folder gets one now.
         if (admin) {
@@ -77,6 +89,11 @@ export default async function Portal({
           {hasFolder &&
             "Add the photos, videos and files that matter to you. Everything lands safely in your own private MemoryBank."}
         </p>
+        {family?.seenBy && (
+          <p className="mt-2 text-sm text-ink/75">
+            {family.seenBy} invited you, and can see what you add.
+          </p>
+        )}
       </header>
 
       <main className="mt-6 sm:mt-8">
@@ -97,14 +114,18 @@ export default async function Portal({
             <h2 className="panel-head font-medium">Almost there</h2>
             <div className="space-y-3 p-5 text-center text-base leading-relaxed [overflow-wrap:anywhere] sm:p-6">
               <p>
-                Your account (<strong>{session.user.email}</strong>) has not been set up for a
-                folder yet, so uploading is turned off.
+                Your account (<strong>{session.user.email}</strong>) has not been set up with a
+                MemoryBank yet, so uploading is turned off.
               </p>
               <p>Please contact the MemoryBank team and ask them to assign this email.</p>
             </div>
           </section>
         ) : (
-          <UploadPanel />
+          <UploadPanel
+            below={
+              family && <FriendsAndFamily ownerName={family.ownerName} friends={family.friends} />
+            }
+          />
         )}
       </main>
     </PageShell>

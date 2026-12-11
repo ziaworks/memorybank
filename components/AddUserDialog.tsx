@@ -150,7 +150,7 @@ export default function AddUserDialog({
             onChange={(e) => setForm({ ...form, storyId: e.target.value })}
           >
             <option value="">
-              {asAdmin ? "Their own project folder" : "A new folder for them"}
+              {asAdmin ? "Their own project folder" : "A new MemoryBank for them"}
             </option>
             {stories.map((s) => (
               <option key={s.id} value={s.id}>

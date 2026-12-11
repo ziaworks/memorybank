@@ -19,6 +19,7 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
   if (!person) redirect("/");
 
   const email = person.email.toLowerCase();
+  const fullName = `${person.firstName} ${person.lastName}`.trim();
   // If that can't be checked, nothing is shown.
   const open = await canSeeFiles(me, email).catch(() => false);
   const [stories, files, row] = await Promise.all([
@@ -42,7 +43,9 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
         inAdminFolders={stories.some((s) => s.id === person.storyId && s.adminProject)}
       />
       <header className="mt-2 text-center [overflow-wrap:anywhere]">
-        <h1 className="title text-[clamp(2rem,6vw,3.5rem)] leading-[1.2]">{person.folderName}</h1>
+        <h1 className="title text-[clamp(2rem,6vw,3.5rem)] leading-[1.2]">
+          {fullName ? `${fullName}’s MemoryBank` : person.folderName}
+        </h1>
         <p className="mt-2 text-base sm:text-lg">
           {person.storyName}
           {isAdmin && " · Admin"}
@@ -98,6 +101,7 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
               isAdmin={isAdmin}
               isSelf={email === me}
               isBuiltIn={isBuiltIn}
+              friendsVisible={!person.friendsHidden}
             />
           </div>
         </section>

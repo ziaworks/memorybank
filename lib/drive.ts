@@ -26,6 +26,10 @@ export type Assignment = {
   storyName: string;
   /** The Story they were in before they were given more root folders. */
   homeStoryId?: string;
+  /** The email of the user who invited them as friends and family, if one did. */
+  invitedBy?: string;
+  /** An admin has hidden their own Friends and Family list from them. */
+  friendsHidden?: boolean;
 };
 
 export function requireEnv(name: string): string {
@@ -204,9 +208,12 @@ export async function findAdminFolder(id: string): Promise<Story | null> {
   return story;
 }
 
+/** What a user's folder is called, in Drive and on screen. */
+export const memoryBankName = (name: string) => `${name}'s MemoryBank`;
+
 /**
- * "First Last's Folder" in the main folder, for someone added without choosing
- * a Story. Reuses the one made for them before, if there is one.
+ * "First Last's MemoryBank" in the main folder, for someone added without
+ * choosing a Story. Reuses the one made for them before, if there is one.
  */
 export async function ensurePersonStory(user: UserIdentity): Promise<Story> {
   const email = user.email.toLowerCase();
@@ -214,7 +221,7 @@ export async function ensurePersonStory(user: UserIdentity): Promise<Story> {
   const mine = stories.find((s) => s.rootFor === email && !s.adminProject);
   if (mine) return mine;
 
-  const base = `${folderNameFor(user)}'s Folder`;
+  const base = memoryBankName(folderNameFor(user));
   let name = base;
   for (let n = 2; stories.some((s) => sameName(s.name, name)); n++) name = `${base} (${n})`;
   const id = await createFolder(name, requireEnv("DRIVE_ROOT_FOLDER_ID"), { rootFor: email });
@@ -370,6 +377,8 @@ export async function assignUser(
   storyId: string,
   /** The Story, if it was only just made and may not be listed by Drive yet. */
   known?: Story,
+  /** The user who is inviting them, when it is not an admin adding them. */
+  invitedBy?: string,
 ): Promise<{ folderId: string; folderName: string; story: Story; moved: boolean }> {
   const email = user.email.toLowerCase();
   const story = known ?? (await listStories()).find((s) => s.id === storyId);
@@ -377,11 +386,16 @@ export async function assignUser(
 
   const drive = driveClient();
   const existing = await findUserFolder(email, { fresh: true });
-  const base = folderNameFor({ ...user, email });
+  const own = folderNameFor({ ...user, email });
+  // Someone invited as friends and family has no Story named for them, so their
+  // own folder is the MemoryBank, and keeps that name if an admin moves it.
+  const base =
+    invitedBy || existing?.name.includes("'s MemoryBank") ? memoryBankName(own) : own;
   const appProperties = {
     ownerEmail: email,
     firstName: user.firstName.trim().slice(0, 50),
     lastName: user.lastName.trim().slice(0, 50),
+    ...(invitedBy ? { invitedBy } : {}),
   };
 
   let folderId: string;
@@ -511,6 +525,8 @@ export async function findPersonFolder(
         storyId: story.id,
         storyName: story.name,
         homeStoryId: props.homeStory,
+        invitedBy: props.invitedBy,
+        friendsHidden: props.friendsHidden === "1",
       };
     }
   } catch (err) {
@@ -518,6 +534,41 @@ export async function findPersonFolder(
   }
   personCache.set(folderId, { at: Date.now(), value });
   return value;
+}
+
+/** The people `email` invited who still have access. */
+export async function listInvitees(email: string) {
+  const res = await driveClient().files.list({
+    q: `mimeType='${FOLDER_MIME}' and trashed=false and appProperties has { key='invitedBy' and value='${q(email.toLowerCase())}' }`,
+    fields: "files(id,name,appProperties)",
+    pageSize: 1000,
+    spaces: "drive",
+    supportsAllDrives: true,
+    includeItemsFromAllDrives: true,
+  });
+  return (res.data.files ?? [])
+    .filter((f) => f.id && f.appProperties?.ownerEmail)
+    .map((f) => ({
+      folderId: f.id!,
+      folderName: f.name ?? "",
+      email: f.appProperties!.ownerEmail,
+      firstName: f.appProperties!.firstName ?? "",
+      lastName: f.appProperties!.lastName ?? "",
+    }));
+}
+
+/** Admin action: hide or show someone's own Friends and Family list. */
+export async function setFriendsHidden(folderId: string, hidden: boolean): Promise<void> {
+  await driveClient().files.update({
+    fileId: folderId,
+    // Setting a property to null deletes it.
+    requestBody: {
+      appProperties: { friendsHidden: hidden ? "1" : null } as unknown as Record<string, string>,
+    },
+    fields: "id",
+    supportsAllDrives: true,
+  });
+  personCache.delete(folderId);
 }
 
 /**
@@ -532,8 +583,8 @@ export function rootFoldersOf(person: Assignment, stories: Story[]): Story[] {
 }
 
 /**
- * Makes "First Last's Folder (2)", (3)... in the same place as the folder the
- * person is in. Their first one counts as number 1. It does not move them.
+ * Makes "First Last's MemoryBank (2)", (3)... in the same place as the folder
+ * the person is in. Their first one counts as number 1. It does not move them.
  */
 export async function addRootFolder(person: Assignment): Promise<Story> {
   const email = person.email.toLowerCase();
@@ -544,8 +595,8 @@ export async function addRootFolder(person: Assignment): Promise<Story> {
   const group = adminProject ? (await foldersIn(root)).find(isAdminGroup) : undefined;
 
   const owner = `${person.firstName} ${person.lastName}`.trim() || person.folderName;
-  const base = `${owner.replace(/[\u0000-\u001f\\/]/g, " ").slice(0, 100)}'s Folder`;
-  // "Folder(2)" typed in Drive counts the same as "Folder (2)".
+  const base = memoryBankName(owner.replace(/[\u0000-\u001f\\/]/g, " ").slice(0, 100));
+  // "MemoryBank(2)" typed in Drive counts the same as "MemoryBank (2)".
   const taken = (name: string) =>
     stories.some((s) => sameName(s.name.replace(/\s*\(/g, " ("), name));
   let n = 2;

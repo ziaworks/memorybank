@@ -4,7 +4,17 @@ import { useState } from "react";
 import { messageOf, postJson } from "@/components/ui";
 
 /** Sends the invitation email to someone who has been added. */
-export default function InviteButton({ email, className }: { email: string; className: string }) {
+export default function InviteButton({
+  email,
+  className,
+  endpoint = "/api/admin/invite",
+  label = "Send invite email",
+}: {
+  email: string;
+  className: string;
+  endpoint?: string;
+  label?: string;
+}) {
   const [state, setState] = useState<"ready" | "sending" | "sent">("ready");
   const [error, setError] = useState<string | null>(null);
 
@@ -12,7 +22,7 @@ export default function InviteButton({ email, className }: { email: string; clas
     setError(null);
     setState("sending");
     try {
-      await postJson("/api/admin/invite", { email });
+      await postJson(endpoint, { email });
       setState("sent");
     } catch (err) {
       setError(messageOf(err));
@@ -23,7 +33,7 @@ export default function InviteButton({ email, className }: { email: string; clas
   return (
     <>
       <button type="button" onClick={send} disabled={state !== "ready"} className={className}>
-        {state === "sending" ? "Sending…" : state === "sent" ? "Invite sent ✓" : "Send invite email"}
+        {state === "sending" ? "Sending…" : state === "sent" ? "Invite sent ✓" : label}
       </button>
       {error && (
         <span role="alert" className="block text-sm text-danger">

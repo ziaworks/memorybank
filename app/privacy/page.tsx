@@ -94,9 +94,11 @@ export default function PrivacyPage() {
             cookies.
           </p>
           <p>
-            The MemoryBank team can see the files and assignment details. Other invited users cannot
-            see your files through this site. We do not share your information with anyone else,
-            except the service providers named here or when the law requires it.
+            The MemoryBank team can see the files and assignment details. If another user invited
+            you as their friend or family, they can see your name, your email address, whether you
+            have joined, and your files. No other users can see your files through this site. We do
+            not share your information with anyone else, except the service providers named here or
+            when the law requires it.
           </p>
         </Section>
 

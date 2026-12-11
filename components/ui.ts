@@ -20,6 +20,8 @@ export async function postJson(url: string, body: unknown) {
     sheetWarning?: string;
     folderName?: string;
     storyName?: string;
+    folderId?: string;
+    emailed?: boolean;
   };
   if (!res.ok) throw new Error(data.error ?? "Something went wrong. Please try again.");
   return data;

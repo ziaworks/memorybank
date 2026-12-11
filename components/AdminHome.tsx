@@ -144,7 +144,7 @@ export default async function AdminHome({ adminFolders = false }: { adminFolders
                           <Row
                             key={p.folderId}
                             href={`/admin/people/${p.folderId}`}
-                            title={p.folderName}
+                            title={`${p.firstName} ${p.lastName}`.trim() || p.folderName}
                             detail={p.email}
                           />
                         ))}

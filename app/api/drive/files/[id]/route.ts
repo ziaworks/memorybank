@@ -33,7 +33,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: "Your account has not been set up yet" }, { status: 403 });
     const { id } = await params;
     if (!(await trashUserFile(ctx.folder.id, id)))
-      return NextResponse.json({ error: "That file is not in your folder" }, { status: 404 });
+      return NextResponse.json({ error: "That file is not in your MemoryBank" }, { status: 404 });
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("[drive/files delete]", err);

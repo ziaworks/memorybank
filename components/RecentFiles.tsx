@@ -121,7 +121,7 @@ export default function RecentFiles({
         <p className="text-sm leading-relaxed">
           {hasUploads
             ? "Your uploads will appear here once they finish."
-            : "Nothing here yet. Everything you add will appear in this folder."}
+            : "Nothing here yet. Everything you add will appear in your MemoryBank."}
         </p>
       )}
       {deleteError && (
