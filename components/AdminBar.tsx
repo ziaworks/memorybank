@@ -17,7 +17,7 @@ export default function AdminBar({
 }: {
   stories: StoryOption[];
   back?: boolean;
-  /** On the admin folders page, or looking at someone in one of those folders. */
+  /** Looking at the Admin Folder. */
   inAdminFolders?: boolean;
 }) {
   const atHome = usePathname() === "/";
@@ -51,7 +51,7 @@ export default function AdminBar({
           href={inAdminFolders ? "/admin/folders" : "/"}
           className={`label flex min-h-11 items-center hover:underline ${focusRing}`}
         >
-          {inAdminFolders ? "‹ Admin Folders" : "‹ All Stories"}
+          {inAdminFolders ? "‹ Admin Folder" : "‹ All Stories"}
         </Link>
       ) : (
         <span />
@@ -99,7 +99,7 @@ export default function AdminBar({
               onClick={() => setOpen(false)}
               className={item}
             >
-              {inAdminFolders ? "Story Folders" : "Admin Folders"}
+              {inAdminFolders ? "Story Folders" : "Admin Folder"}
             </Link>
             <Link href="/portal" onClick={() => setOpen(false)} className={item}>
               Access My MemoryBank

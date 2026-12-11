@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import InviteButton from "@/components/InviteButton";
 import { field, focusRing, messageOf, postJson, primaryButton } from "@/components/ui";
 
-export type StoryOption = { id: string; name: string };
+export type StoryOption = { id: string; name: string; adminProject?: boolean };
 export type PersonDraft = { firstName: string; lastName: string; email: string };
 
 /** Pop-up where an admin adds a regular user or another admin. */
@@ -46,7 +46,7 @@ export default function AddUserDialog({
       // "User" sends no role, so adding an existing admin to a Story keeps them an admin.
       const r = await postJson("/api/admin/assign", {
         ...form,
-        // With no Story picked, a user gets a new folder; an admin, a project folder.
+        // With no Story picked, a user gets a new folder; an admin goes in the Admin Folder.
         storyId: form.storyId || (asAdmin ? "" : "new"),
         ...(asAdmin ? { role: "admin" } : {}),
       });
@@ -102,7 +102,7 @@ export default function AddUserDialog({
           {asAdmin && (
             <p className="mt-2 text-sm leading-relaxed">
               Admins can see every Story and users&rsquo; files, and can add or remove people. They
-              get their own project folder, and their own MemoryBank is private to them.
+              share the Admin Folder, and their own MemoryBank is private to them.
             </p>
           )}
         </fieldset>
@@ -150,9 +150,9 @@ export default function AddUserDialog({
             onChange={(e) => setForm({ ...form, storyId: e.target.value })}
           >
             <option value="">
-              {asAdmin ? "Their own project folder" : "A new MemoryBank for them"}
+              {asAdmin ? "Admin Folder" : "A new MemoryBank for them"}
             </option>
-            {stories.map((s) => (
+            {stories.filter((s) => !s.adminProject).map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
               </option>

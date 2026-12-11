@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { builtInAdmins, clearAdminCache, requireAdmin } from "@/lib/admin";
-import { listAssignments } from "@/lib/drive";
+import { assignUser, ensurePersonStory, listAssignments, listStories } from "@/lib/drive";
 import { findUserRow, upsertUserRow } from "@/lib/sheet";
 
 /**
@@ -29,15 +29,28 @@ export async function POST(req: Request) {
     }
 
     const row = await findUserRow(email);
-    const assigned = (await listAssignments()).find((a) => a.email.toLowerCase() === email);
+    const stories = await listStories();
+    const assigned = (await listAssignments(stories)).find((a) => a.email.toLowerCase() === email);
     if (!row && !assigned) {
       return NextResponse.json({ error: "That person was not found." }, { status: 404 });
     }
 
-    await upsertUserRow({
+    const who = {
       email,
       firstName: row?.["First Name"] || assigned?.firstName || "",
       lastName: row?.["Last Name"] || assigned?.lastName || "",
+    };
+    // A user can't stay in the Admin Folder: they get a MemoryBank on the home page.
+    let moved: Awaited<ReturnType<typeof assignUser>> | undefined;
+    if (assigned && stories.some((s) => s.id === assigned.storyId && s.adminProject)) {
+      const own = await ensurePersonStory(who);
+      moved = await assignUser(who, own.id, own);
+    }
+
+    await upsertUserRow({
+      ...who,
+      story: moved?.story.name,
+      folder: moved?.folderName,
       role: "User",
       updatedBy: admin,
     });

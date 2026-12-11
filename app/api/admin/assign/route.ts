@@ -3,7 +3,7 @@ import { clearAdminCache, isAdminEmail, requireAdmin } from "@/lib/admin";
 import {
   AssignError,
   assignUser,
-  ensureAdminProject,
+  ensureAdminFolder,
   ensurePersonStory,
   findUserFolder,
 } from "@/lib/drive";
@@ -14,7 +14,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /**
  * Adds a person or moves them to another Story. `role` is "user" or "admin";
  * leave it out to keep what they are. A `storyId` of "new" makes them a folder
- * of their own. An admin does not need a Story: they get a project folder.
+ * of their own. An admin does not need a Story: they go in the Admin Folder.
  */
 export async function POST(req: Request) {
   const admin = await requireAdmin();
@@ -68,7 +68,7 @@ export async function POST(req: Request) {
     }
 
     const who = { email, firstName, lastName };
-    const project = role === "Admin" ? await ensureAdminProject(who) : null;
+    const shared = role === "Admin" ? await ensureAdminFolder() : null;
     let result: Awaited<ReturnType<typeof assignUser>> | null = null;
     if (storyId === "new") {
       // Someone who already has a folder stays where they are.
@@ -78,9 +78,9 @@ export async function POST(req: Request) {
     } else if (storyId) {
       result = await assignUser(who, storyId);
     }
-    // With no Story chosen, an admin who has no folder yet gets one in their project.
-    if (!result && project && !(await findUserFolder(email, { fresh: true }))) {
-      result = await assignUser(who, project.id, project);
+    // With no Story chosen, an admin who has no folder yet gets one in the Admin Folder.
+    if (!result && shared && !(await findUserFolder(email, { fresh: true }))) {
+      result = await assignUser(who, shared.id, shared);
     }
 
     let sheetWarning: string | undefined;

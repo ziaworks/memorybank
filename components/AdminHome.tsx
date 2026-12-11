@@ -54,11 +54,8 @@ function Row({
   );
 }
 
-/**
- * The admin's home page: the Stories and the people in them. With
- * `adminFolders` it is the page for the admins' shared project folders instead.
- */
-export default async function AdminHome({ adminFolders = false }: { adminFolders?: boolean }) {
+/** The admin's home page: the Stories and the people in them. */
+export default async function AdminHome() {
   let stories: Story[] = [];
   let people: Assignment[] = [];
   let rows: UserRow[] = [];
@@ -105,17 +102,16 @@ export default async function AdminHome({ adminFolders = false }: { adminFolders
     })
     .map((r) => ({ email: r.Email, firstName: r["First Name"], lastName: r["Last Name"] }));
 
-  const shown = stories.filter((s) => s.adminProject === adminFolders);
+  // The Admin Folder has its own page.
+  const shown = stories.filter((s) => !s.adminProject);
 
-  // On the home page, a folder made for someone with "Add New" is listed inside
-  // the folder they started in, not on its own.
+  // A folder made for someone with "Add New" is listed inside the folder they
+  // started in, not on its own.
   const nested = new Map<string, { in: string; owner: Assignment }>();
-  if (!adminFolders) {
-    for (const story of shown) {
-      const owner = people.find((p) => p.email.toLowerCase() === story.rootFor);
-      const home = shown.find((s) => s.id === owner?.homeStoryId);
-      if (owner && home && home.id !== story.id) nested.set(story.id, { in: home.id, owner });
-    }
+  for (const story of shown) {
+    const owner = people.find((p) => p.email.toLowerCase() === story.rootFor);
+    const home = shown.find((s) => s.id === owner?.homeStoryId);
+    if (owner && home && home.id !== story.id) nested.set(story.id, { in: home.id, owner });
   }
   const sections = shown.filter((s) => {
     const place = nested.get(s.id);
@@ -133,17 +129,11 @@ export default async function AdminHome({ adminFolders = false }: { adminFolders
 
   return (
     <PageShell>
-      <AdminBar stories={stories} inAdminFolders={adminFolders} />
+      <AdminBar stories={stories} />
       <header className="mt-2 text-center">
-        {adminFolders ? (
-          <h1 className="title text-[clamp(2.4rem,7vw,4.5rem)] leading-[1.2]">Admin Folders</h1>
-        ) : (
-          <Headline size="page" />
-        )}
+        <Headline size="page" />
         <p className="mt-2 text-balance text-base leading-relaxed sm:text-lg">
-          {adminFolders
-            ? "Choose a folder to see its project files"
-            : "Choose a Person to see their MemoryBank"}
+          Choose a Person to see their MemoryBank
         </p>
       </header>
 
@@ -158,34 +148,22 @@ export default async function AdminHome({ adminFolders = false }: { adminFolders
             <div className="flex w-full flex-col gap-4">
               {shown.length === 0 && (
                 <p className="panel px-4 py-4 text-center text-ink/70">
-                  {adminFolders ? "No admin folders yet." : "No Story folders yet."}
+                  No Story folders yet.
                 </p>
               )}
               {sections.map((story) => {
                 const members = people.filter((p) => p.storyId === story.id);
                 const inside = shown.filter((s) => nested.get(s.id)?.in === story.id);
-                // In an admin folder it is the folder that opens: an admin's own
-                // MemoryBank is private. Any users kept there are still listed.
-                const listed = adminFolders
-                  ? members.filter((p) => !adminEmails.includes(p.email.toLowerCase()))
-                  : members;
                 return (
                   <section key={story.id} className="panel">
                     <h2 className="panel-head font-medium [overflow-wrap:anywhere]">
                       {story.name}
                     </h2>
-                    {!adminFolders && members.length === 0 && inside.length === 0 ? (
+                    {members.length === 0 && inside.length === 0 ? (
                       <p className="px-4 py-4 text-center text-ink/70">No users yet.</p>
                     ) : (
                       <ul className="divide-y-2 divide-orange/40">
-                        {adminFolders && (
-                          <Row
-                            href={`/admin/folders/${story.id}`}
-                            title="Project files"
-                            detail="Shared with all admins"
-                          />
-                        )}
-                        {listed.map(personRow)}
+                        {members.map(personRow)}
                         {inside.map((folder) => {
                           const there = people.filter((p) => p.storyId === folder.id);
                           const { owner } = nested.get(folder.id)!;
@@ -213,7 +191,7 @@ export default async function AdminHome({ adminFolders = false }: { adminFolders
               })}
             </div>
 
-            {!adminFolders && waiting.length > 0 && (
+            {waiting.length > 0 && (
               <div className="mt-8">
                 <WaitingList people={waiting} stories={stories} />
               </div>

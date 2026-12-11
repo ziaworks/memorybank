@@ -1,7 +1,7 @@
 import "server-only";
 import {
   assignUser,
-  ensureAdminProject,
+  ensureAdminFolder,
   findUserFolder,
   saveSignedRelease,
   type UserIdentity,
@@ -55,7 +55,7 @@ const making = new Map<string, Promise<OwnFolder>>();
 
 /**
  * An admin's own MemoryBank: the folder they already have, or a new one in
- * their project folder. Admins don't wait for someone else to add them.
+ * the Admin Folder. Admins don't wait for someone else to add them.
  */
 export function ensureAdminMemoryBank(user: UserIdentity): Promise<OwnFolder> {
   const email = user.email.toLowerCase();
@@ -64,8 +64,8 @@ export function ensureAdminMemoryBank(user: UserIdentity): Promise<OwnFolder> {
     pending = (async () => {
       const existing = await findUserFolder(email, { fresh: true });
       if (existing) return { storyId: existing.storyId, folderName: existing.name };
-      const project = await ensureAdminProject(user);
-      const placed = await assignUser(user, project.id, project);
+      const shared = await ensureAdminFolder();
+      const placed = await assignUser(user, shared.id, shared);
       await upsertUserRow({
         ...user,
         email,

@@ -38,16 +38,13 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
   ]);
   const isBuiltIn = builtInAdmins().includes(email);
   const isAdmin = isBuiltIn || (row ? addedAdmins([row]).length > 0 : false);
+  const inAdminFolder = stories.some((s) => s.id === person.storyId && s.adminProject);
   const release = row?.["Release Link"];
   const phone = row?.["Phone Number"];
 
   return (
     <PageShell>
-      <AdminBar
-        stories={stories}
-        back
-        inAdminFolders={stories.some((s) => s.id === person.storyId && s.adminProject)}
-      />
+      <AdminBar stories={stories} back />
       <header className="mt-2 text-center [overflow-wrap:anywhere]">
         <h1 className="title text-[clamp(2rem,6vw,3.5rem)] leading-[1.2]">
           {fullName ? `${fullName}’s MemoryBank` : person.folderName}
@@ -108,6 +105,7 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
               isAdmin={isAdmin}
               isSelf={email === me}
               isBuiltIn={isBuiltIn}
+              inAdminFolder={inAdminFolder}
               friendsVisible={!person.friendsHidden}
             />
           </div>

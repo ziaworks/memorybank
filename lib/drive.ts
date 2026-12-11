@@ -11,8 +11,8 @@ export type UserIdentity = {
 };
 
 /**
- * `adminProject`: it lives in "_ADMIN PROJECT FOLDERS". `rootFor`: the email of
- * the person it was added for with "Add New", if it was.
+ * `adminProject`: it is the admins' shared "Admin Folder". `rootFor`: the email
+ * of the person it was added for with "Add New", if it was.
  */
 export type Story = { id: string; name: string; adminProject: boolean; rootFor?: string };
 
@@ -83,11 +83,13 @@ export function folderNameFor(user: UserIdentity): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Stories: the folders in the MemoryBank root folder, plus each       */
-/* admin's project folder inside "_ADMIN PROJECT FOLDERS".             */
+/* Stories: the folders in the MemoryBank root folder, plus the one    */
+/* "Admin Folder" that all admins share.                               */
 /* ------------------------------------------------------------------ */
 
+// The Admin Folder: what it is called in Drive, and on screen.
 const ADMIN_GROUP_NAME = "_ADMIN PROJECT FOLDERS";
+const ADMIN_FOLDER_NAME = "Admin Folder";
 // Marks that folder, so it can be renamed in Drive and still be found.
 const ADMIN_GROUP_KIND = "admin-projects";
 
@@ -132,18 +134,16 @@ const isArchive = (f: DriveFolder) => f.props.kind === "archive" || f.name.trim(
 const isTopStory = (f: DriveFolder) =>
   !isAdminGroup(f) && !isArchive(f) && f.props.kind !== RELEASES_KIND;
 
+const adminFolder = (id: string): Story => ({ id, name: ADMIN_FOLDER_NAME, adminProject: true });
+
 export async function listStories(): Promise<Story[]> {
   const top = await foldersIn(requireEnv("DRIVE_ROOT_FOLDER_ID"));
-  const group = top.find(isAdminGroup);
-  const projects = group ? await foldersIn(group.id) : [];
-  const story = (adminProject: boolean) => (f: DriveFolder) => ({
-    id: f.id,
-    name: f.name,
-    adminProject,
-    rootFor: f.props.rootFor,
-  });
-  return [...top.filter(isTopStory).map(story(false)), ...projects.map(story(true))]
+  const stories: Story[] = top
+    .filter(isTopStory)
+    .map((f) => ({ id: f.id, name: f.name, adminProject: false, rootFor: f.props.rootFor }))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+  const group = top.find(isAdminGroup);
+  return group ? [...stories, adminFolder(group.id)] : stories;
 }
 
 // "Whitney’s" typed in Drive and "Whitney's" made here are the same name.
@@ -153,48 +153,19 @@ const sameName = (a: string, b: string) => {
 };
 
 /**
- * Every admin has a project folder inside "_ADMIN PROJECT FOLDERS". Finds
- * theirs, moving it in if it is still at the top level, or makes a new one.
+ * The admins' shared folder, made if it is not there yet. Their uploads go in
+ * it, and each admin's own (private) MemoryBank is kept in it too.
  */
-export async function ensureAdminProject(user: UserIdentity): Promise<Story> {
-  const email = user.email.toLowerCase();
+export async function ensureAdminFolder(): Promise<Story> {
   const root = requireEnv("DRIVE_ROOT_FOLDER_ID");
-  const top = await foldersIn(root);
-  const groupId =
-    top.find(isAdminGroup)?.id ??
-    (await createFolder(ADMIN_GROUP_NAME, root, { kind: ADMIN_GROUP_KIND }));
-  const candidates = [
-    ...(await foldersIn(groupId)).map((f) => ({ ...f, parent: groupId })),
-    ...top.filter(isTopStory).map((f) => ({ ...f, parent: root })),
-  ];
-
-  const first = user.firstName.trim() || email.split("@")[0];
-  const nameFor = (who: string) =>
-    `${who.replace(/[\u0000-\u001f\\/]/g, " ").slice(0, 100)}'s Project Folder`;
-  const usual = nameFor(first);
-  const mine =
-    candidates.find((f) => f.props.adminEmail === email) ??
-    candidates.find((f) => !f.props.adminEmail && sameName(f.name, usual));
-
-  if (mine) {
-    await driveClient().files.update({
-      fileId: mine.id,
-      ...(mine.parent === groupId ? {} : { addParents: groupId, removeParents: mine.parent }),
-      requestBody: { appProperties: { adminEmail: email } },
-      fields: "id",
-      supportsAllDrives: true,
-    });
-    return { id: mine.id, name: mine.name, adminProject: true };
-  }
-
-  // Another admin with the same first name already has the short one.
-  const taken = candidates.some((f) => sameName(f.name, usual));
-  const name = taken ? nameFor(`${first} ${user.lastName.trim()}`.trim()) : usual;
-  return { id: await createFolder(name, groupId, { adminEmail: email }), name, adminProject: true };
+  const group = (await foldersIn(root)).find(isAdminGroup);
+  return adminFolder(
+    group?.id ?? (await createFolder(ADMIN_GROUP_NAME, root, { kind: ADMIN_GROUP_KIND })),
+  );
 }
 
 /* ------------------------------------------------------------------ */
-/* The admins' shared workspace: each project folder and the folders   */
+/* The admins' shared workspace: the Admin Folder and the folders      */
 /* inside it, but never anyone's MemoryBank.                           */
 /* ------------------------------------------------------------------ */
 
@@ -206,16 +177,15 @@ const isMemoryBank = (name: string, props: Record<string, string>) =>
   ["ownerEmail", "firstName", "lastName", "invitedBy", "homeStory"].some((key) => key in props) ||
   /['’]s MemoryBank/i.test(name);
 
-/** `trail` runs from the project folder down to this folder. */
+/** `trail` runs from the Admin Folder down to this folder. */
 export type SharedFolder = { id: string; trail: { id: string; name: string }[] };
 
 const sharedCache = new Map<string, { at: number; value: SharedFolder }>();
 
 /**
- * An admin project folder, or a folder anywhere inside one, which all admins
- * share. An admin's private MemoryBank is also inside their project folder, so
- * every folder on the way up is checked. Everything that reads or writes the
- * workspace goes through this.
+ * The Admin Folder, or a folder anywhere inside it, which all admins share.
+ * Admins' private MemoryBanks are in there too, so every folder on the way up
+ * is checked. Everything that reads or writes the workspace goes through this.
  */
 export async function findSharedFolder(id: string): Promise<SharedFolder | null> {
   if (!/^[\w-]+$/.test(id)) return null;
@@ -338,8 +308,8 @@ export async function ensurePersonStory(user: UserIdentity): Promise<Story> {
 }
 
 /* ------------------------------------------------------------------ */
-/* Signed releases: each Story has a "Releases and Contracts" folder,  */
-/* and a person's release is kept in the Story their files are in.     */
+/* Signed releases: kept in a "Releases and Contracts" folder in the   */
+/* Story a person's files are in, made when there is one to put there. */
 /* ------------------------------------------------------------------ */
 
 const RELEASES_NAME = "Releases and Contracts";
@@ -393,7 +363,6 @@ export async function saveSignedRelease(
 
 /** Brings a person's signed releases to the Story they are in now. */
 async function moveReleases(email: string, storyId: string): Promise<void> {
-  const target = await releasesFolderIn(storyId);
   const drive = driveClient();
   const res = await drive.files.list({
     q: `trashed=false and appProperties has { key='releaseFor' and value='${q(email)}' }`,
@@ -403,7 +372,11 @@ async function moveReleases(email: string, storyId: string): Promise<void> {
     supportsAllDrives: true,
     includeItemsFromAllDrives: true,
   });
-  for (const file of res.data.files ?? []) {
+  const releases = res.data.files ?? [];
+  // Nobody gets an empty folder.
+  if (releases.length === 0) return;
+  const target = await releasesFolderIn(storyId);
+  for (const file of releases) {
     if (file.parents?.includes(target)) continue;
     await drive.files.update({
       fileId: file.id!,
@@ -708,20 +681,19 @@ export function nextRootFolderName(person: Assignment, stories: Story[]): string
 }
 
 /**
- * Makes another root folder for a person, in the same place as the one they are
- * in, called `typed` or else the next numbered name. It does not move them.
+ * Makes another root folder for a person, called `typed` or else the next
+ * numbered name. It does not move them.
  */
 export async function addRootFolder(person: Assignment, typed = ""): Promise<Story> {
   const email = person.email.toLowerCase();
-  const root = requireEnv("DRIVE_ROOT_FOLDER_ID");
   const stories = await listStories();
-  const current = stories.find((s) => s.id === person.storyId);
-  const adminProject = current?.adminProject ?? false;
-  const group = adminProject ? (await foldersIn(root)).find(isAdminGroup) : undefined;
+  if (stories.some((s) => s.id === person.storyId && s.adminProject)) {
+    throw new FolderError("Admins share the Admin Folder, so they don’t get extra folders.");
+  }
 
   const name = cleanFolderName(typed) || nextRootFolderName(person, stories);
-  // The app keeps these two names for its own folders and would hide this one.
-  if (sameName(name, ADMIN_GROUP_NAME) || sameName(name, "_ARCHIVE")) {
+  // The app keeps these names for its own folders.
+  if ([ADMIN_GROUP_NAME, ADMIN_FOLDER_NAME, "_ARCHIVE"].some((kept) => sameName(name, kept))) {
     throw new FolderError("That name is used by MemoryBank. Try another.");
   }
   if (stories.some((s) => sameName(s.name, name))) {
@@ -738,9 +710,8 @@ export async function addRootFolder(person: Assignment, typed = ""): Promise<Sto
     });
     personCache.delete(person.folderId);
   }
-  const id = await createFolder(name, group?.id ?? root, { rootFor: email });
-  await releasesFolderIn(id);
-  return { id, name, adminProject, rootFor: email };
+  const id = await createFolder(name, requireEnv("DRIVE_ROOT_FOLDER_ID"), { rootFor: email });
+  return { id, name, adminProject: false, rootFor: email };
 }
 
 /* ------------------------------------------------------------------ */

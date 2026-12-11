@@ -29,10 +29,8 @@ export default function UserList({ users, folders }: { users: UserEntry[]; folde
   const [warning, setWarning] = useState<string | null>(null);
 
   const shown = storyId ? users.filter((u) => u.storyId === storyId) : users;
-  const groups = [
-    { label: "Story Folders", folders: folders.filter((f) => !f.adminProject) },
-    { label: "Admin Folders", folders: folders.filter((f) => f.adminProject) },
-  ].filter((g) => g.folders.length > 0);
+  const adminFolder = folders.find((f) => f.adminProject);
+  const storyFolders = folders.filter((f) => !f.adminProject);
 
   return (
     <section className="panel" aria-label="Users">
@@ -44,15 +42,16 @@ export default function UserList({ users, folders }: { users: UserEntry[]; folde
           className={`min-h-12 w-full cursor-pointer appearance-none truncate bg-transparent px-10 text-center [text-align-last:center] ${focusRing}`}
         >
           <option value="">All Users</option>
-          {groups.map((g) => (
-            <optgroup key={g.label} label={g.label}>
-              {g.folders.map((f) => (
+          {adminFolder && <option value={adminFolder.id}>{adminFolder.name}</option>}
+          {storyFolders.length > 0 && (
+            <optgroup label="Story Folders">
+              {storyFolders.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name}
                 </option>
               ))}
             </optgroup>
-          ))}
+          )}
         </select>
         <svg
           aria-hidden="true"

@@ -1,12 +1,14 @@
-import AdminHome from "@/components/AdminHome";
+import AdminWorkspace from "@/components/AdminWorkspace";
 import { requireAdminPage } from "@/lib/admin";
+import { ensureAdminFolder } from "@/lib/drive";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Admin Folders | MemoryBank" };
+export const metadata = { title: "Admin Folder | MemoryBank" };
 
-/** The admins' own project folders, kept off the home page. */
-export default async function AdminFoldersPage() {
+/** The one space all admins share, kept off the home page. */
+export default async function AdminFolderPage() {
   await requireAdminPage();
-  return <AdminHome adminFolders />;
+  const { id, name } = await ensureAdminFolder();
+  return <AdminWorkspace folder={{ id, trail: [{ id, name }] }} />;
 }

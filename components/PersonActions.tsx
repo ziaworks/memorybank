@@ -26,6 +26,7 @@ export default function PersonActions({
   isAdmin,
   isSelf,
   isBuiltIn,
+  inAdminFolder,
   friendsVisible,
 }: {
   person: Person;
@@ -38,6 +39,8 @@ export default function PersonActions({
   isAdmin: boolean;
   isSelf: boolean;
   isBuiltIn: boolean;
+  /** Their MemoryBank is in the Admin Folder, so there is no root folder to switch. */
+  inAdminFolder: boolean;
   /** Whether they can see their own Friends and Family list. */
   friendsVisible: boolean;
 }) {
@@ -91,64 +94,66 @@ export default function PersonActions({
 
   return (
     <div className="space-y-4">
-      <div>
-        <div className="flex flex-wrap items-center justify-between gap-x-3">
-          <label htmlFor="root-folder" className="label">
-            Change Root Folder
-          </label>
-          <button
-            type="button"
-            onClick={() => setNewName(nextFolderName)}
-            disabled={busy || newName !== null}
-            className={`label min-h-10 underline underline-offset-4 disabled:opacity-45 ${focusRing}`}
-          >
-            Add New
-          </button>
-        </div>
-        <select
-          id="root-folder"
-          className={field}
-          value={person.storyId}
-          disabled={busy}
-          onChange={(e) => move(e.target.value)}
-        >
-          {stories.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-        {newName !== null && (
-          <form onSubmit={addFolder} className="mt-3">
-            <label htmlFor="new-folder-name" className="label mb-1 block">
-              New Folder Name
+      {!inAdminFolder && (
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-x-3">
+            <label htmlFor="root-folder" className="label">
+              Change Root Folder
             </label>
-            {/* Selected on arrival, so typing replaces the suggested name. */}
-            <input
-              id="new-folder-name"
-              autoFocus
-              onFocus={(e) => e.target.select()}
-              maxLength={100}
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              className={field}
-            />
-            <div className="mt-2 grid grid-cols-2 gap-3">
-              <button type="submit" disabled={busy || !newName.trim()} className={smallButton}>
-                Create
-              </button>
-              <button
-                type="button"
-                onClick={() => setNewName(null)}
-                disabled={busy}
-                className={smallButton}
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
+            <button
+              type="button"
+              onClick={() => setNewName(nextFolderName)}
+              disabled={busy || newName !== null}
+              className={`label min-h-10 underline underline-offset-4 disabled:opacity-45 ${focusRing}`}
+            >
+              Add New
+            </button>
+          </div>
+          <select
+            id="root-folder"
+            className={field}
+            value={person.storyId}
+            disabled={busy}
+            onChange={(e) => move(e.target.value)}
+          >
+            {stories.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+          {newName !== null && (
+            <form onSubmit={addFolder} className="mt-3">
+              <label htmlFor="new-folder-name" className="label mb-1 block">
+                New Folder Name
+              </label>
+              {/* Selected on arrival, so typing replaces the suggested name. */}
+              <input
+                id="new-folder-name"
+                autoFocus
+                onFocus={(e) => e.target.select()}
+                maxLength={100}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                className={field}
+              />
+              <div className="mt-2 grid grid-cols-2 gap-3">
+                <button type="submit" disabled={busy || !newName.trim()} className={smallButton}>
+                  Create
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNewName(null)}
+                  disabled={busy}
+                  className={smallButton}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
 
       {!isAdmin && (
         <div>
