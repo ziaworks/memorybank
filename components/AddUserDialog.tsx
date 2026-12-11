@@ -80,7 +80,7 @@ export default function AddUserDialog({
       className="panel m-auto max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100%-1rem))] max-w-none text-left text-ink backdrop:bg-ink/60"
     >
       <h2 id="add-user-heading" className="panel-head font-medium">
-        Add new user
+        Add New User
       </h2>
       <form onSubmit={submit} className="space-y-4 px-3 py-4 sm:p-5">
         <fieldset>

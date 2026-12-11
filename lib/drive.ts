@@ -193,19 +193,128 @@ export async function ensureAdminProject(user: UserIdentity): Promise<Story> {
   return { id: await createFolder(name, groupId, { adminEmail: email }), name, adminProject: true };
 }
 
-const adminFolderCache = new Map<string, { at: number; story: Story }>();
+/* ------------------------------------------------------------------ */
+/* The admins' shared workspace: each project folder and the folders   */
+/* inside it, but never anyone's MemoryBank.                           */
+/* ------------------------------------------------------------------ */
 
 /**
- * An admin project folder, which all admins share. The files directly in it are
- * the shared ones; an admin's private MemoryBank is a folder inside it, which
- * nothing that reads the shared folder looks into.
+ * Someone's MemoryBank. It keeps some of these properties even after they are
+ * removed, and one made by hand in Drive is told by its name.
  */
-export async function findAdminFolder(id: string): Promise<Story | null> {
-  const hit = adminFolderCache.get(id);
-  if (hit && Date.now() - hit.at < 60_000) return hit.story;
-  const story = (await listStories()).find((s) => s.id === id && s.adminProject) ?? null;
-  if (story) adminFolderCache.set(id, { at: Date.now(), story });
-  return story;
+const isMemoryBank = (name: string, props: Record<string, string>) =>
+  ["ownerEmail", "firstName", "lastName", "invitedBy", "homeStory"].some((key) => key in props) ||
+  /['’]s MemoryBank/i.test(name);
+
+/** `trail` runs from the project folder down to this folder. */
+export type SharedFolder = { id: string; trail: { id: string; name: string }[] };
+
+const sharedCache = new Map<string, { at: number; value: SharedFolder }>();
+
+/**
+ * An admin project folder, or a folder anywhere inside one, which all admins
+ * share. An admin's private MemoryBank is also inside their project folder, so
+ * every folder on the way up is checked. Everything that reads or writes the
+ * workspace goes through this.
+ */
+export async function findSharedFolder(id: string): Promise<SharedFolder | null> {
+  if (!/^[\w-]+$/.test(id)) return null;
+  const hit = sharedCache.get(id);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+
+  const projects = (await listStories()).filter((s) => s.adminProject);
+  const trail: SharedFolder["trail"] = [];
+  let current = id;
+  for (let depth = 0; current && depth < 12; depth++) {
+    const project = projects.find((s) => s.id === current);
+    if (project) {
+      const value = { id, trail: [{ id: project.id, name: project.name }, ...trail] };
+      sharedCache.set(id, { at: Date.now(), value });
+      return value;
+    }
+    try {
+      const { data } = await driveClient().files.get({
+        fileId: current,
+        fields: "name,mimeType,parents,trashed,appProperties",
+        supportsAllDrives: true,
+      });
+      const name = data.name ?? "Untitled";
+      if (data.trashed || data.mimeType !== FOLDER_MIME) return null;
+      if (isMemoryBank(name, data.appProperties ?? {})) return null;
+      trail.unshift({ id: current, name });
+      current = data.parents?.[0] ?? "";
+    } catch (err) {
+      if ((err as { code?: number | string }).code == 404) return null;
+      throw err;
+    }
+  }
+  return null;
+}
+
+export type FolderEntry = {
+  id: string;
+  name: string;
+  mimeType: string;
+  isFolder: boolean;
+  size: number | null;
+  modified: string;
+};
+
+/** What is in a shared folder: folders first, then files, each by name. */
+export async function listSharedFolder(folderId: string): Promise<FolderEntry[]> {
+  const drive = driveClient();
+  const entries: FolderEntry[] = [];
+  let pageToken: string | undefined;
+  do {
+    const res = await drive.files.list({
+      q: `'${q(folderId)}' in parents and trashed=false`,
+      fields: "nextPageToken,files(id,name,mimeType,size,modifiedTime,appProperties)",
+      orderBy: "folder,name_natural",
+      pageSize: 1000,
+      pageToken,
+      spaces: "drive",
+      supportsAllDrives: true,
+      includeItemsFromAllDrives: true,
+    });
+    for (const f of res.data.files ?? []) {
+      const name = f.name ?? "Untitled";
+      const isFolder = f.mimeType === FOLDER_MIME;
+      if (isFolder && isMemoryBank(name, f.appProperties ?? {})) continue;
+      entries.push({
+        id: f.id!,
+        name,
+        mimeType: f.mimeType ?? "application/octet-stream",
+        isFolder,
+        size: f.size ? Number(f.size) : null,
+        modified: f.modifiedTime ?? "",
+      });
+    }
+    pageToken = res.data.nextPageToken ?? undefined;
+  } while (pageToken);
+  return entries;
+}
+
+export class FolderError extends Error {}
+
+/** A folder name as typed, with characters Drive/people would dislike removed. */
+const cleanFolderName = (typed: string) =>
+  typed
+    .replace(/[\u0000-\u001f\\/]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 100);
+
+/** Admin action: a new folder inside a shared one. */
+export async function createSharedFolder(parentId: string, rawName: string): Promise<string> {
+  const name = cleanFolderName(rawName);
+  if (!name) throw new FolderError("Give the folder a name.");
+  if (isMemoryBank(name, {})) {
+    throw new FolderError("That name is kept for people’s MemoryBanks. Try another.");
+  }
+  if ((await foldersIn(parentId)).some((f) => sameName(f.name, name))) {
+    throw new FolderError("There’s already a folder with that name here.");
+  }
+  return createFolder(name, parentId, { kind: "shared" });
 }
 
 /** What a user's folder is called, in Drive and on screen. */
@@ -583,17 +692,10 @@ export function rootFoldersOf(person: Assignment, stories: Story[]): Story[] {
 }
 
 /**
- * Makes "First Last's MemoryBank (2)", (3)... in the same place as the folder
- * the person is in. Their first one counts as number 1. It does not move them.
+ * The name offered for someone's next root folder: "First Last's MemoryBank
+ * (2)", (3)... Their first one counts as number 1.
  */
-export async function addRootFolder(person: Assignment): Promise<Story> {
-  const email = person.email.toLowerCase();
-  const root = requireEnv("DRIVE_ROOT_FOLDER_ID");
-  const stories = await listStories();
-  const current = stories.find((s) => s.id === person.storyId);
-  const adminProject = current?.adminProject ?? false;
-  const group = adminProject ? (await foldersIn(root)).find(isAdminGroup) : undefined;
-
+export function nextRootFolderName(person: Assignment, stories: Story[]): string {
   const owner = `${person.firstName} ${person.lastName}`.trim() || person.folderName;
   const base = memoryBankName(owner.replace(/[\u0000-\u001f\\/]/g, " ").slice(0, 100));
   // "MemoryBank(2)" typed in Drive counts the same as "MemoryBank (2)".
@@ -601,7 +703,29 @@ export async function addRootFolder(person: Assignment): Promise<Story> {
     stories.some((s) => sameName(s.name.replace(/\s*\(/g, " ("), name));
   let n = 2;
   while (taken(`${base} (${n})`)) n++;
-  const name = `${base} (${n})`;
+  return `${base} (${n})`;
+}
+
+/**
+ * Makes another root folder for a person, in the same place as the one they are
+ * in, called `typed` or else the next numbered name. It does not move them.
+ */
+export async function addRootFolder(person: Assignment, typed = ""): Promise<Story> {
+  const email = person.email.toLowerCase();
+  const root = requireEnv("DRIVE_ROOT_FOLDER_ID");
+  const stories = await listStories();
+  const current = stories.find((s) => s.id === person.storyId);
+  const adminProject = current?.adminProject ?? false;
+  const group = adminProject ? (await foldersIn(root)).find(isAdminGroup) : undefined;
+
+  const name = cleanFolderName(typed) || nextRootFolderName(person, stories);
+  // The app keeps these two names for its own folders and would hide this one.
+  if (sameName(name, ADMIN_GROUP_NAME) || sameName(name, "_ARCHIVE")) {
+    throw new FolderError("That name is used by MemoryBank. Try another.");
+  }
+  if (stories.some((s) => sameName(s.name, name))) {
+    throw new FolderError("There’s already a folder with that name.");
+  }
 
   // Remember where they started, so they can be switched back.
   if (!person.homeStoryId) {

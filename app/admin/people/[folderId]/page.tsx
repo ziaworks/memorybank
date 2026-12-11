@@ -4,7 +4,13 @@ import FileBrowser from "@/components/FileBrowser";
 import PageShell from "@/components/PageShell";
 import PersonActions from "@/components/PersonActions";
 import { addedAdmins, builtInAdmins, canSeeFiles, requireAdminPage } from "@/lib/admin";
-import { findPersonFolder, listStories, listUserFiles, rootFoldersOf } from "@/lib/drive";
+import {
+  findPersonFolder,
+  listStories,
+  listUserFiles,
+  nextRootFolderName,
+  rootFoldersOf,
+} from "@/lib/drive";
 import { findUserRow } from "@/lib/sheet";
 
 export const dynamic = "force-dynamic";
@@ -98,6 +104,7 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
               }}
               folderId={folderId}
               stories={rootFoldersOf(person, stories)}
+              nextFolderName={nextRootFolderName(person, stories)}
               isAdmin={isAdmin}
               isSelf={email === me}
               isBuiltIn={isBuiltIn}

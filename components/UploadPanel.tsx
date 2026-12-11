@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import Dropzone from "@/components/Dropzone";
 import RecentFiles from "@/components/RecentFiles";
@@ -14,36 +13,15 @@ import {
 } from "@/lib/pickers";
 import { useUploader } from "@/lib/useUploader";
 
-/** A shared admin folder to upload into, with its list of files. */
-type AdminFolder = { id: string; filesTitle: string; files: React.ReactNode };
-
-/**
- * The uploader for your own MemoryBank or, given `adminFolder`, for that folder.
- * `below` sits under the uploader.
- */
-export default function UploadPanel({
-  adminFolder,
-  below,
-}: {
-  adminFolder?: AdminFolder;
-  below?: React.ReactNode;
-}) {
-  const router = useRouter();
+/** The uploader for your own MemoryBank. `below` sits under the uploader. */
+export default function UploadPanel({ below }: { below?: React.ReactNode }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [busy, setBusy] = useState<"google" | "dropbox" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const adminFolderId = adminFolder?.id;
-  const onJobDone = useCallback(() => {
-    // An admin folder's files come from the server, so the page is asked again.
-    if (adminFolderId) router.refresh();
-    else setRefreshKey((k) => k + 1);
-  }, [adminFolderId, router]);
-  const { jobs, addFiles, addDriveFiles, addDropboxFiles, cancel, retry } = useUploader(
-    onJobDone,
-    adminFolderId,
-  );
+  const onJobDone = useCallback(() => setRefreshKey((k) => k + 1), []);
+  const { jobs, addFiles, addDriveFiles, addDropboxFiles, cancel, retry } = useUploader(onJobDone);
 
   const browse = () => inputRef.current?.click();
 
@@ -68,14 +46,7 @@ export default function UploadPanel({
   return (
     // grid-cols-1 keeps long file names from widening the column past the screen. On wide
     // screens "Your MemoryBank" stretches to match the left panel, which keeps its own height.
-    // An admin folder stays in one column, so its files get the full width.
-    <div
-      className={
-        adminFolder
-          ? "grid w-full grid-cols-1 gap-6"
-          : "mx-auto grid w-full max-w-xl grid-cols-1 gap-6 lg:max-w-none lg:grid-cols-2"
-      }
-    >
+    <div className="mx-auto grid w-full max-w-xl grid-cols-1 gap-6 lg:max-w-none lg:grid-cols-2">
       <input
         ref={inputRef}
         type="file"
@@ -93,7 +64,7 @@ export default function UploadPanel({
       <div className="flex min-w-0 flex-col gap-6 lg:self-start">
         <section className="panel" aria-labelledby="add-heading">
           <h2 id="add-heading" className="panel-head font-medium">
-            {adminFolder ? "Add files" : "Add your memories"}
+            Add your memories
           </h2>
           <div className="p-4 sm:p-5">
             <div className="flex flex-col gap-4">
@@ -123,15 +94,11 @@ export default function UploadPanel({
 
       <section className="panel" aria-labelledby="folder-heading">
         <h2 id="folder-heading" className="panel-head font-medium">
-          {adminFolder ? adminFolder.filesTitle : "Your MemoryBank"}
+          Your MemoryBank
         </h2>
         <div className="p-4 sm:p-5">
           <UploadList jobs={jobs} onCancel={cancel} onRetry={retry} />
-          {adminFolder ? (
-            adminFolder.files
-          ) : (
-            <RecentFiles refreshKey={refreshKey} hasUploads={jobs.length > 0} />
-          )}
+          <RecentFiles refreshKey={refreshKey} hasUploads={jobs.length > 0} />
         </div>
       </section>
     </div>

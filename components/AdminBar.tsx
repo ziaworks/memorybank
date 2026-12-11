@@ -51,7 +51,7 @@ export default function AdminBar({
           href={inAdminFolders ? "/admin/folders" : "/"}
           className={`label flex min-h-11 items-center hover:underline ${focusRing}`}
         >
-          {inAdminFolders ? "‹ Admin folders" : "‹ All stories"}
+          {inAdminFolders ? "‹ Admin Folders" : "‹ All Stories"}
         </Link>
       ) : (
         <span />
@@ -89,7 +89,7 @@ export default function AdminBar({
               }}
               className={item}
             >
-              Add new user
+              Add New User
             </button>
             <Link href="/admin/users" onClick={() => setOpen(false)} className={item}>
               User List
@@ -102,11 +102,11 @@ export default function AdminBar({
               {inAdminFolders ? "Story Folders" : "Admin Folders"}
             </Link>
             <Link href="/portal" onClick={() => setOpen(false)} className={item}>
-              Access my MemoryBank
+              Access My MemoryBank
             </Link>
             <form action={signOutAction}>
               <button type="submit" className={item}>
-                Sign out
+                Sign Out
               </button>
             </form>
           </nav>

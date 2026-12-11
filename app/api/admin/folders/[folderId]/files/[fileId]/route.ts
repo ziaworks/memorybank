@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/lib/admin";
-import { fetchFileContent, findAdminFolder } from "@/lib/drive";
+import { fetchFileContent, findSharedFolder } from "@/lib/drive";
 import { fileResponse } from "@/lib/file-response";
 
 export const maxDuration = 300;
@@ -12,7 +12,7 @@ export async function GET(
   if (!(await requireAdmin())) return new Response("Not allowed", { status: 403 });
   try {
     const { folderId, fileId } = await params;
-    if (!(await findAdminFolder(folderId))) return new Response("Not found", { status: 404 });
+    if (!(await findSharedFolder(folderId))) return new Response("Not found", { status: 404 });
     // Only files directly in the folder, never ones in a MemoryBank inside it.
     const file = await fetchFileContent(folderId, fileId, req.headers.get("range"));
     if (!file) return new Response("That file can't be opened here.", { status: 404 });

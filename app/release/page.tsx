@@ -21,7 +21,7 @@ export default function ReleasePage() {
 
       <p className="mt-10 text-center">
         <Link href="/" className="underline underline-offset-4 hover:text-orange-ink">
-          Back to MemoryBank
+          Back To MemoryBank
         </Link>
       </p>
     </PageShell>

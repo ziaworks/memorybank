@@ -208,12 +208,12 @@ export default function SignupDialog({
         <div className="flex justify-center gap-4 pb-3">
           {backHref && (
             <Link href={backHref} className="label flex min-h-11 items-center px-3 text-sm hover:underline">
-              All stories
+              All Stories
             </Link>
           )}
           <form action={signOutAction}>
             <button type="submit" className="label min-h-11 px-3 text-sm hover:underline">
-              Sign out
+              Sign Out
             </button>
           </form>
         </div>

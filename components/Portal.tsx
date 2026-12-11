@@ -71,7 +71,7 @@ export default async function Portal({
         {!admin && (
           <form action={signOutAction}>
             <button type="submit" className={navButton}>
-              Sign out
+              Sign Out
             </button>
           </form>
         )}

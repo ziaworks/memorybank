@@ -22,6 +22,7 @@ export default function PersonActions({
   person,
   folderId,
   stories,
+  nextFolderName,
   isAdmin,
   isSelf,
   isBuiltIn,
@@ -32,6 +33,8 @@ export default function PersonActions({
   folderId: string;
   /** Only the root folders that belong to this person. */
   stories: StoryOption[];
+  /** What "Add New" calls the folder unless a different name is typed. */
+  nextFolderName: string;
   isAdmin: boolean;
   isSelf: boolean;
   isBuiltIn: boolean;
@@ -42,6 +45,7 @@ export default function PersonActions({
   const [saving, setSaving] = useState(false);
   const [refreshing, startRefresh] = useTransition();
   const [removing, setRemoving] = useState(false);
+  const [newName, setNewName] = useState<string | null>(null); // null: not adding a folder
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const busy = saving || refreshing;
 
@@ -64,11 +68,14 @@ export default function PersonActions({
       return `Moved to ${r.storyName}.${r.sheetWarning ? ` ${r.sheetWarning}` : ""}`;
     });
 
-  const addFolder = () =>
+  const addFolder = (e: React.FormEvent) => {
+    e.preventDefault();
     run(async () => {
-      const r = await postJson("/api/admin/new-folder", { folderId });
+      const r = await postJson("/api/admin/new-folder", { folderId, name: newName });
+      setNewName(null);
       return `Created ${r.storyName}. Choose it above to move them there.`;
     });
+  };
 
   const removeAdmin = () =>
     run(async () => {
@@ -91,8 +98,8 @@ export default function PersonActions({
           </label>
           <button
             type="button"
-            onClick={addFolder}
-            disabled={busy}
+            onClick={() => setNewName(nextFolderName)}
+            disabled={busy || newName !== null}
             className={`label min-h-10 underline underline-offset-4 disabled:opacity-45 ${focusRing}`}
           >
             Add New
@@ -111,6 +118,36 @@ export default function PersonActions({
             </option>
           ))}
         </select>
+        {newName !== null && (
+          <form onSubmit={addFolder} className="mt-3">
+            <label htmlFor="new-folder-name" className="label mb-1 block">
+              New Folder Name
+            </label>
+            {/* Selected on arrival, so typing replaces the suggested name. */}
+            <input
+              id="new-folder-name"
+              autoFocus
+              onFocus={(e) => e.target.select()}
+              maxLength={100}
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              className={field}
+            />
+            <div className="mt-2 grid grid-cols-2 gap-3">
+              <button type="submit" disabled={busy || !newName.trim()} className={smallButton}>
+                Create
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewName(null)}
+                disabled={busy}
+                className={smallButton}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       {!isAdmin && (

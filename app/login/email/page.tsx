@@ -110,7 +110,7 @@ export default async function EmailSignInPage({
             )}
             <p className="mt-5 text-center text-sm">
               <Link href="/login" className="underline underline-offset-4 hover:text-orange-ink">
-                Back to sign in
+                Back To Sign In
               </Link>
             </p>
           </div>

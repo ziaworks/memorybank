@@ -138,7 +138,7 @@ export default function PrivacyPage() {
 
       <p className="mt-10 text-center">
         <Link href="/login" className={link}>
-          Back to sign in
+          Back To Sign In
         </Link>
       </p>
     </PageShell>

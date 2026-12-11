@@ -57,7 +57,7 @@ export default async function VerifyPage({
             </button>
             <p className="text-sm">
               <Link href="/login" className="underline underline-offset-4 hover:text-orange-ink">
-                Not you? Back to sign in
+                Not you? Back To Sign In
               </Link>
             </p>
           </form>

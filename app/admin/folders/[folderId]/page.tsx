@@ -1,17 +1,15 @@
 import { redirect } from "next/navigation";
 import AdminBar from "@/components/AdminBar";
-import FileBrowser from "@/components/FileBrowser";
-import Headline from "@/components/Headline";
 import PageShell from "@/components/PageShell";
-import UploadPanel from "@/components/UploadPanel";
+import ProjectFiles from "@/components/ProjectFiles";
 import { requireAdminPage } from "@/lib/admin";
-import { findAdminFolder, listStories, listUserFiles } from "@/lib/drive";
+import { findSharedFolder, listSharedFolder, listStories } from "@/lib/drive";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Admin Folder | MemoryBank" };
+export const metadata = { title: "Project Files | MemoryBank" };
 
-/** One admin folder: any admin can add to it and see what is in it. */
+/** An admin project folder, or a folder inside one: any admin can work in it. */
 export default async function AdminFolderPage({
   params,
 }: {
@@ -19,25 +17,24 @@ export default async function AdminFolderPage({
 }) {
   await requireAdminPage();
   const { folderId } = await params;
-  const folder = await findAdminFolder(folderId);
+  const folder = await findSharedFolder(folderId);
   if (!folder) redirect("/admin/folders");
-  const [stories, files] = await Promise.all([listStories(), listUserFiles(folder.id)]);
+  const [stories, entries] = await Promise.all([listStories(), listSharedFolder(folder.id)]);
 
   return (
     <PageShell>
       <AdminBar stories={stories} back inAdminFolders />
-      <header className="mt-2 text-center [overflow-wrap:anywhere]">
-        <Headline size="page" />
-        <p className="mt-2 text-base sm:text-lg">{folder.name} · Shared with all admins</p>
+      <header className="mt-2 text-center">
+        <h1 className="title text-[clamp(2.2rem,6vw,3.5rem)] leading-[1.2]">Project Files</h1>
+        <p className="mt-1 text-base">Shared with all admins</p>
       </header>
 
-      <main className="mt-6 sm:mt-8">
-        <UploadPanel
-          adminFolder={{
-            id: folder.id,
-            filesTitle: `Files (${files.length})`,
-            files: <FileBrowser filesUrl={`/api/admin/folders/${folder.id}/files`} files={files} />,
-          }}
+      <main className="mx-auto mt-6 w-full max-w-4xl">
+        <ProjectFiles
+          key={folder.id}
+          folderId={folder.id}
+          trail={folder.trail}
+          entries={entries}
         />
       </main>
     </PageShell>

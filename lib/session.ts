@@ -1,7 +1,7 @@
 import "server-only";
 import { auth } from "@/auth";
 import { requireAdmin } from "@/lib/admin";
-import { findAdminFolder, findUserFolder } from "@/lib/drive";
+import { findSharedFolder, findUserFolder } from "@/lib/drive";
 import { hasSigned } from "@/lib/signup";
 
 export type UserContext =
@@ -31,14 +31,14 @@ export type UploadTarget =
 
 /**
  * Where an upload goes: the signed-in person's own MemoryBank or, when
- * `adminFolderId` is given by an admin, that shared admin folder.
+ * `adminFolderId` is given by an admin, that folder in the shared workspace.
  */
 export async function getUploadTarget(adminFolderId?: string): Promise<UploadTarget> {
   if (adminFolderId !== undefined) {
     if (!(await requireAdmin())) return { ok: false, status: 403, error: "Not allowed" };
-    const folder = await findAdminFolder(String(adminFolderId));
+    const folder = await findSharedFolder(String(adminFolderId));
     if (!folder) return { ok: false, status: 404, error: "That folder was not found" };
-    return { ok: true, folder: { id: folder.id, name: folder.name } };
+    return { ok: true, folder: { id: folder.id, name: folder.trail.at(-1)!.name } };
   }
   const ctx = await getUserContext();
   if (ctx.status === "signed_out") return { ok: false, status: 401, error: "Not signed in" };

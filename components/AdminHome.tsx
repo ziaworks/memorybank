@@ -97,7 +97,7 @@ export default async function AdminHome({ adminFolders = false }: { adminFolders
         )}
         <p className="mt-2 text-balance text-base leading-relaxed sm:text-lg">
           {adminFolders
-            ? "Choose a folder to add or see files"
+            ? "Choose a folder to see its project files"
             : "Choose a Person to see their MemoryBank"}
         </p>
       </header>
@@ -136,7 +136,7 @@ export default async function AdminHome({ adminFolders = false }: { adminFolders
                         {adminFolders && (
                           <Row
                             href={`/admin/folders/${story.id}`}
-                            title="Open folder"
+                            title="Project files"
                             detail="Shared with all admins"
                           />
                         )}
