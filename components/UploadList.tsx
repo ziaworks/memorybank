@@ -1,5 +1,6 @@
 "use client";
 
+import { DropboxLogo, GoogleDriveLogo } from "@/components/BrandLogos";
 import { formatBytes } from "@/lib/format";
 import type { JobView } from "@/lib/useUploader";
 
@@ -9,17 +10,22 @@ type Props = {
   onRetry: (id: string) => void;
 };
 
-const SOURCE_LABEL = { device: "Device", google: "Google Drive", dropbox: "Dropbox" } as const;
+const SOURCE_LABEL = {
+  device: "Device",
+  google: <GoogleDriveLogo className="inline-block h-3.5 align-[-0.15em]" />,
+  dropbox: <DropboxLogo className="inline-block h-3.5 align-[-0.15em]" />,
+};
 
 function statusText(j: JobView): string {
   switch (j.status) {
     case "queued":
       return "Waiting";
     case "uploading":
+      // The line already starts with the logo of where it is coming from.
       return j.progress == null
         ? j.source === "google"
-          ? "Fetching from Google Drive"
-          : "Copying from Dropbox"
+          ? "Fetching"
+          : "Copying"
         : `${Math.round(j.progress * 100)}%`;
     case "done":
       return "Saved";

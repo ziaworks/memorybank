@@ -1,27 +1,27 @@
 import { NextResponse } from "next/server";
 import { builtInAdmins, clearAdminCache, requireAdmin } from "@/lib/admin";
-import { assignUser, ensureAdminProject, listAssignments } from "@/lib/drive";
+import { listAssignments } from "@/lib/drive";
 import { findUserRow, upsertUserRow } from "@/lib/sheet";
 
-/** Gives or takes away admin access for someone already in MemoryBank. */
+/**
+ * Takes away someone's admin access. There is no way to give it here: admins
+ * are only made by adding them as new users.
+ */
 export async function POST(req: Request) {
   const admin = await requireAdmin();
   if (!admin) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
 
   try {
-    const body = (await req.json()) as { email?: string; role?: string };
+    const body = (await req.json()) as { email?: string };
     const email = (body.email ?? "").trim().toLowerCase();
-    const role = body.role === "admin" ? "Admin" : body.role === "user" ? "User" : null;
-    if (!email || !role) {
-      return NextResponse.json({ error: "Missing email or role." }, { status: 400 });
-    }
-    if (role === "User" && email === admin) {
+    if (!email) return NextResponse.json({ error: "Missing email." }, { status: 400 });
+    if (email === admin) {
       return NextResponse.json(
         { error: "You can't remove your own admin access." },
         { status: 400 },
       );
     }
-    if (role === "User" && builtInAdmins().includes(email)) {
+    if (builtInAdmins().includes(email)) {
       return NextResponse.json(
         { error: "That admin is built in and can't be removed here." },
         { status: 400 },
@@ -34,24 +34,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "That person was not found." }, { status: 404 });
     }
 
-    const who = {
+    await upsertUserRow({
       email,
       firstName: row?.["First Name"] || assigned?.firstName || "",
       lastName: row?.["Last Name"] || assigned?.lastName || "",
-    };
-    // A new admin gets a project folder. Someone already in a Story stays there.
-    let placed: Awaited<ReturnType<typeof assignUser>> | null = null;
-    if (role === "Admin") {
-      const project = await ensureAdminProject(who);
-      if (!assigned) placed = await assignUser(who, project.id, project);
-    }
-
-    await upsertUserRow({
-      ...who,
-      story: placed?.story.name,
-      folder: placed?.folderName,
-      status: placed || row?.Status === "Removed" ? "Active" : undefined,
-      role,
+      role: "User",
       updatedBy: admin,
     });
     clearAdminCache();

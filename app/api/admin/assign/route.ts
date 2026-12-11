@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { clearAdminCache, requireAdmin } from "@/lib/admin";
+import { clearAdminCache, isAdminEmail, requireAdmin } from "@/lib/admin";
 import {
   AssignError,
   assignUser,
@@ -7,7 +7,7 @@ import {
   ensurePersonStory,
   findUserFolder,
 } from "@/lib/drive";
-import { upsertUserRow } from "@/lib/sheet";
+import { findUserRow, upsertUserRow } from "@/lib/sheet";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -48,6 +48,23 @@ export async function POST(req: Request) {
         { error: "You can't remove your own admin access." },
         { status: 400 },
       );
+    }
+
+    // Admins are only ever added new. Someone who is already a user stays one.
+    if (role === "Admin" && !(await isAdminEmail(email))) {
+      const [folder, row] = await Promise.all([
+        findUserFolder(email, { fresh: true }),
+        findUserRow(email),
+      ]);
+      if (folder || row?.Status === "Active") {
+        return NextResponse.json(
+          {
+            error:
+              "They’re already a user. To make them an admin, remove them first, then add them again as an admin.",
+          },
+          { status: 400 },
+        );
+      }
     }
 
     const who = { email, firstName, lastName };

@@ -70,6 +70,8 @@
   --tint: color-mix(in srgb, #f15525 12%, #f3ead7); /* hover / drag highlight */
   --danger: #9c1c1c;
   --success: #1e7a34; /* the check mark on a finished upload */
+  --round-panel: 1.25rem; /* sections and pop-ups */
+  --round-box: 0.875rem; /* cards, fields, messages */
   --font-body: "Weidemann ITC Pro", var(--font-lora), Georgia, serif;
   --font-heading: var(--font-lora), Georgia, "Times New Roman", serif;
 }
@@ -142,17 +144,73 @@ h3,
 /* "Table" panel: burnt-orange header bar over an orange-outlined cell. */
 .panel {
   border: 2px solid var(--orange);
+  border-radius: var(--round-panel);
   background: var(--cream);
 }
 
 .panel-head {
   background: var(--orange-deep);
   border: 2px solid var(--brown);
+  border-radius: var(--round-panel) var(--round-panel) 0 0;
   margin: -2px -2px 0;
   padding: 0.7rem 1rem;
   text-align: center;
   color: var(--ink);
   font-size: clamp(1.05rem, 2.4vw, 1.3rem);
+}
+
+/*
+  Soft corners on everything inside the page frame; the frame itself stays
+  square. Set here, by outline, so new boxes and buttons get them too.
+*/
+.border-2 {
+  border-radius: var(--round-box);
+}
+
+/* Small outlined things, like a file's thumbnail. */
+.border {
+  border-radius: 0.5rem;
+}
+
+/* Buttons, and anything else drawn as one, are pill-shaped. */
+button,
+button.border-2,
+a.border-2,
+label.border-2 {
+  border-radius: 9999px;
+}
+
+[role="progressbar"] {
+  border-radius: 9999px;
+}
+
+/* What fills a rounded box is trimmed to its corners. */
+ul.border-2,
+li.border-2,
+nav.panel {
+  overflow: hidden;
+}
+
+.panel > ul:last-child {
+  overflow: hidden;
+  border-radius: 0 0 calc(var(--round-panel) - 2px) calc(var(--round-panel) - 2px);
+}
+
+/* Menu rows are divided by straight lines; the menu's own corners round them. */
+nav.panel button {
+  border-radius: 0;
+}
+
+/* The dropdown that serves as a panel's header. */
+.panel-head select {
+  border-radius: inherit;
+}
+
+/* Inside a trimmed box or list, the focus ring is drawn inward so it shows. */
+li.border-2 :focus-visible,
+.panel > ul:last-child :focus-visible,
+nav.panel :focus-visible {
+  outline-offset: -2px;
 }
 
 @keyframes indeterminate {

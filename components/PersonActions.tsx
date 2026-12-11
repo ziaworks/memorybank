@@ -14,7 +14,10 @@ type Person = {
   storyId: string;
 };
 
-/** Switch someone's root folder, change their admin access, or remove them. */
+/**
+ * Switch someone's root folder, take away their admin access, or remove them.
+ * Nobody is made an admin here: admins are added as new users.
+ */
 export default function PersonActions({
   person,
   folderId,
@@ -38,7 +41,6 @@ export default function PersonActions({
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [refreshing, startRefresh] = useTransition();
-  const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const busy = saving || refreshing;
@@ -53,7 +55,6 @@ export default function PersonActions({
       setMsg({ ok: false, text: messageOf(err) });
     } finally {
       setSaving(false);
-      setConfirming(false);
     }
   }
 
@@ -69,10 +70,10 @@ export default function PersonActions({
       return `Created ${r.storyName}. Choose it above to move them there.`;
     });
 
-  const setRole = (role: "admin" | "user") =>
+  const removeAdmin = () =>
     run(async () => {
-      await postJson("/api/admin/role", { email: person.email, role });
-      return role === "admin" ? "They are now an admin." : "They are no longer an admin.";
+      await postJson("/api/admin/role", { email: person.email });
+      return "They are no longer an admin.";
     });
 
   const setFriendsVisible = (visible: boolean) =>
@@ -80,23 +81,6 @@ export default function PersonActions({
       await postJson("/api/admin/friends-visibility", { folderId, visible });
       return `Their Friends and Family list is now ${visible ? "visible" : "invisible"} to them.`;
     });
-
-  const confirm = (question: string, yes: string, onYes: () => void) => (
-    <div className="flex flex-wrap items-center justify-center gap-2">
-      <p className="w-full text-center text-sm font-bold text-danger">{question}</p>
-      <button
-        type="button"
-        onClick={onYes}
-        disabled={busy}
-        className={`${smallButton} border-danger! text-danger!`}
-      >
-        {yes}
-      </button>
-      <button type="button" onClick={() => setConfirming(false)} disabled={busy} className={smallButton}>
-        Cancel
-      </button>
-    </div>
-  );
 
   return (
     <div className="space-y-4">
@@ -149,46 +133,29 @@ export default function PersonActions({
 
       <InviteButton key={person.email} email={person.email} className={`${smallButton} w-full`} />
 
-      {confirming ? (
-        confirm(
-          "Make them an admin? They will see everyone’s files and can add or remove people.",
-          "Make admin",
-          () => setRole("admin"),
-        )
-      ) : (
-        !isSelf && (
-          <div className="grid grid-cols-2 gap-3">
-            {isAdmin ? (
-              <button
-                type="button"
-                onClick={() => setRole("user")}
-                disabled={busy || isBuiltIn}
-                title={isBuiltIn ? "This admin is built in" : undefined}
-                className={smallButton}
-              >
-                Remove admin
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirming(true)}
-                disabled={busy}
-                className={smallButton}
-              >
-                Make admin
-              </button>
-            )}
+      {!isSelf && (
+        <div className={`grid gap-3 ${isAdmin ? "grid-cols-2" : ""}`}>
+          {isAdmin && (
             <button
               type="button"
-              onClick={() => setRemoving(true)}
+              onClick={removeAdmin}
               disabled={busy || isBuiltIn}
               title={isBuiltIn ? "This admin is built in" : undefined}
               className={smallButton}
             >
-              Remove user
+              Remove admin
             </button>
-          </div>
-        )
+          )}
+          <button
+            type="button"
+            onClick={() => setRemoving(true)}
+            disabled={busy || isBuiltIn}
+            title={isBuiltIn ? "This admin is built in" : undefined}
+            className={smallButton}
+          >
+            Remove user
+          </button>
+        </div>
       )}
 
       {msg && (
