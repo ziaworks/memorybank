@@ -3,7 +3,7 @@ import AdminBar from "@/components/AdminBar";
 import FileBrowser from "@/components/FileBrowser";
 import PageShell from "@/components/PageShell";
 import PersonActions from "@/components/PersonActions";
-import { addedAdmins, builtInAdmins, requireAdminPage } from "@/lib/admin";
+import { addedAdmins, builtInAdmins, canSeeFiles, requireAdminPage } from "@/lib/admin";
 import { findPersonFolder, listStories, listUserFiles, rootFoldersOf } from "@/lib/drive";
 import { findUserRow } from "@/lib/sheet";
 
@@ -19,9 +19,11 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
   if (!person) redirect("/");
 
   const email = person.email.toLowerCase();
+  // If that can't be checked, nothing is shown.
+  const open = await canSeeFiles(me, email).catch(() => false);
   const [stories, files, row] = await Promise.all([
     listStories(),
-    listUserFiles(folderId),
+    open ? listUserFiles(folderId) : null,
     findUserRow(email).catch((err) => {
       console.error("[admin/person] could not read the user database", err);
       return null;
@@ -77,10 +79,16 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
       <main className="mt-6 space-y-6 sm:mt-8">
         <section className="panel" aria-labelledby="files-heading">
           <h2 id="files-heading" className="panel-head font-medium">
-            Files ({files.length})
+            {files ? `Files (${files.length})` : "Private"}
           </h2>
           <div className="p-3 sm:p-5">
-            <FileBrowser folderId={folderId} files={files} />
+            {files ? (
+              <FileBrowser folderId={folderId} files={files} />
+            ) : (
+              <p className="py-4 text-center text-ink/75">
+                Only {person.firstName || "its owner"} can see what&rsquo;s in this MemoryBank.
+              </p>
+            )}
           </div>
         </section>
 

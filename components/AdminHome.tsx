@@ -87,19 +87,17 @@ export default async function AdminHome({ adminFolders = false }: { adminFolders
           </div>
         ) : (
           <>
-            <div className="mx-auto flex max-w-xl flex-wrap justify-center gap-4 md:max-w-none">
+            {/* One column that widens and narrows with the window. */}
+            <div className="flex w-full flex-col gap-4">
               {shown.length === 0 && (
-                <p className="panel w-full max-w-xl px-4 py-4 text-center text-ink/70">
+                <p className="panel px-4 py-4 text-center text-ink/70">
                   {adminFolders ? "No admin folders yet." : "No Story folders yet."}
                 </p>
               )}
               {shown.map((story) => {
                 const members = people.filter((p) => p.storyId === story.id);
                 return (
-                  <section
-                    key={story.id}
-                    className="panel w-full md:w-[calc((100%-1rem)/2)] lg:w-[calc((100%-2rem)/3)]"
-                  >
+                  <section key={story.id} className="panel">
                     <h2 className="panel-head font-medium [overflow-wrap:anywhere]">
                       {story.name}
                       {members.length > 1 && ` (${members.length})`}
@@ -134,7 +132,7 @@ export default async function AdminHome({ adminFolders = false }: { adminFolders
             </div>
 
             {!adminFolders && waiting.length > 0 && (
-              <div className="mx-auto mt-8 max-w-xl">
+              <div className="mt-8">
                 <WaitingList people={waiting} stories={stories} />
               </div>
             )}

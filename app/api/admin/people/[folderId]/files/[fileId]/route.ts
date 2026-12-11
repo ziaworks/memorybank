@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/admin";
+import { canSeeFiles, requireAdmin } from "@/lib/admin";
 import { fetchFileContent, findPersonFolder } from "@/lib/drive";
 import { fileResponse } from "@/lib/file-response";
 
@@ -9,10 +9,15 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ folderId: string; fileId: string }> },
 ) {
-  if (!(await requireAdmin())) return new Response("Not allowed", { status: 403 });
+  const admin = await requireAdmin();
+  if (!admin) return new Response("Not allowed", { status: 403 });
   try {
     const { folderId, fileId } = await params;
-    if (!(await findPersonFolder(folderId))) return new Response("Not found", { status: 404 });
+    const person = await findPersonFolder(folderId);
+    if (!person) return new Response("Not found", { status: 404 });
+    if (!(await canSeeFiles(admin, person.email))) {
+      return new Response("This MemoryBank is private.", { status: 403 });
+    }
     // Range requests let videos start playing and skip around.
     const file = await fetchFileContent(folderId, fileId, req.headers.get("range"));
     if (!file) return new Response("That file can't be opened here.", { status: 404 });

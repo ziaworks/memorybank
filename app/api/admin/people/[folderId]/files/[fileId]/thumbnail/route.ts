@@ -1,14 +1,17 @@
-import { requireAdmin } from "@/lib/admin";
+import { canSeeFiles, requireAdmin } from "@/lib/admin";
 import { fetchThumbnail, findPersonFolder } from "@/lib/drive";
 
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ folderId: string; fileId: string }> },
 ) {
-  if (!(await requireAdmin())) return new Response(null, { status: 403 });
+  const admin = await requireAdmin();
+  if (!admin) return new Response(null, { status: 403 });
   try {
     const { folderId, fileId } = await params;
-    if (!(await findPersonFolder(folderId))) return new Response(null, { status: 404 });
+    const person = await findPersonFolder(folderId);
+    if (!person) return new Response(null, { status: 404 });
+    if (!(await canSeeFiles(admin, person.email))) return new Response(null, { status: 403 });
     const thumb = await fetchThumbnail(folderId, fileId);
     if (!thumb) return new Response(null, { status: 404 });
     return new Response(thumb.body, {

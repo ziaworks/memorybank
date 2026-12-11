@@ -101,8 +101,8 @@ export default function AddUserDialog({
           </div>
           {asAdmin && (
             <p className="mt-2 text-sm leading-relaxed">
-              Admins can see every Story and everyone&rsquo;s files, and can add or remove people.
-              They get their own project folder.
+              Admins can see every Story and users&rsquo; files, and can add or remove people. They
+              get their own project folder, and their own MemoryBank is private to them.
             </p>
           )}
         </fieldset>

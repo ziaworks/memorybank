@@ -31,21 +31,38 @@ export function clearAdminCache() {
   cached = null;
 }
 
+/** `addedAdmins`, remembered briefly. Throws if the sheet can't be read. */
+async function cachedAdmins(): Promise<Set<string>> {
+  if (!cached || Date.now() - cached.at > CACHE_MS) {
+    cached = { at: Date.now(), emails: new Set(addedAdmins(await listUserRows())) };
+  }
+  return cached.emails;
+}
+
 export async function isAdminEmail(email?: string | null): Promise<boolean> {
   const wanted = email?.toLowerCase();
   if (!wanted) return false;
   if (builtInAdmins().includes(wanted)) return true;
   if (!isDriveConfigured()) return false;
-  if (!cached || Date.now() - cached.at > CACHE_MS) {
-    try {
-      cached = { at: Date.now(), emails: new Set(addedAdmins(await listUserRows())) };
-    } catch (err) {
-      // Without the sheet, only the built-in admins get in.
-      console.error("[admin] could not read the admin list", err);
-      return false;
-    }
+  try {
+    return (await cachedAdmins()).has(wanted);
+  } catch (err) {
+    // Without the sheet, only the built-in admins get in.
+    console.error("[admin] could not read the admin list", err);
+    return false;
   }
-  return cached.emails.has(wanted);
+}
+
+/**
+ * Whether `viewer`, an admin, may look inside `owner`'s MemoryBank. A user's is
+ * open to admins; an admin's own is theirs alone. Throws rather than guess when
+ * the admin list can't be read.
+ */
+export async function canSeeFiles(viewer: string, owner: string): Promise<boolean> {
+  const wanted = owner.toLowerCase();
+  if (wanted === viewer.toLowerCase()) return true;
+  if (builtInAdmins().includes(wanted)) return false;
+  return !(await cachedAdmins()).has(wanted);
 }
 
 /** The signed-in admin's email, or null if signed out / not an admin. */
