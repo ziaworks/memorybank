@@ -2,7 +2,7 @@ import { pipeline, Readable, Transform } from "node:stream";
 import type { ReadableStream as NodeWebStream } from "node:stream/web";
 import { NextResponse } from "next/server";
 import { saveStream } from "@/lib/drive";
-import { getUserContext } from "@/lib/session";
+import { getUploadTarget } from "@/lib/session";
 
 export const maxDuration = 300;
 
@@ -54,15 +54,15 @@ async function fetchDropbox(link: string): Promise<Response> {
 
 export async function POST(req: Request) {
   try {
-    const ctx = await getUserContext();
-    if (ctx.status === "signed_out")
-      return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-    if (ctx.status === "needs_signup")
-      return NextResponse.json({ error: "Finish signing up first" }, { status: 403 });
-    if (ctx.status === "not_assigned")
-      return NextResponse.json({ error: "Your account has not been set up yet" }, { status: 403 });
+    const body = (await req.json().catch(() => ({}))) as {
+      name?: string;
+      link?: string;
+      adminFolderId?: string;
+    };
+    const target = await getUploadTarget(body.adminFolderId);
+    if (!target.ok) return NextResponse.json({ error: target.error }, { status: target.status });
 
-    const { name, link } = (await req.json()) as { name?: string; link?: string };
+    const { name, link } = body;
     const cleanName = (name ?? "").replace(/[\\/]/g, "_").trim().slice(0, 255);
     if (!cleanName || !link) {
       return NextResponse.json({ error: "Missing file name or link" }, { status: 400 });
@@ -84,7 +84,7 @@ export async function POST(req: Request) {
       exceeded = true;
     });
     // pipeline() tears down the download as soon as the limiter errors.
-    const body = pipeline(
+    const stream = pipeline(
       Readable.fromWeb(res.body as unknown as NodeWebStream),
       limiter,
       () => {},
@@ -92,10 +92,10 @@ export async function POST(req: Request) {
 
     try {
       const saved = await saveStream({
-        folderId: ctx.folder.id,
+        folderId: target.folder.id,
         name: cleanName,
         mimeType: res.headers.get("content-type") ?? "application/octet-stream",
-        body,
+        body: stream,
       });
       return NextResponse.json({ id: saved.id, name: saved.name });
     } catch (err) {

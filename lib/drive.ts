@@ -189,6 +189,21 @@ export async function ensureAdminProject(user: UserIdentity): Promise<Story> {
   return { id: await createFolder(name, groupId, { adminEmail: email }), name, adminProject: true };
 }
 
+const adminFolderCache = new Map<string, { at: number; story: Story }>();
+
+/**
+ * An admin project folder, which all admins share. The files directly in it are
+ * the shared ones; an admin's private MemoryBank is a folder inside it, which
+ * nothing that reads the shared folder looks into.
+ */
+export async function findAdminFolder(id: string): Promise<Story | null> {
+  const hit = adminFolderCache.get(id);
+  if (hit && Date.now() - hit.at < 60_000) return hit.story;
+  const story = (await listStories()).find((s) => s.id === id && s.adminProject) ?? null;
+  if (story) adminFolderCache.set(id, { at: Date.now(), story });
+  return story;
+}
+
 /**
  * "First Last's Folder" in the main folder, for someone added without choosing
  * a Story. Reuses the one made for them before, if there is one.

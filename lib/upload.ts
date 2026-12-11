@@ -1,4 +1,7 @@
-/** Browser-side helpers that push data into the signed-in user's Drive folder. */
+/**
+ * Browser-side helpers that push data into Drive: into the signed-in user's
+ * MemoryBank, or into a shared admin folder when `adminFolderId` is given.
+ */
 
 export type Progress = (fraction: number | null) => void;
 
@@ -8,6 +11,7 @@ export async function uploadBlob(
   name: string,
   onProgress: Progress,
   signal: AbortSignal,
+  adminFolderId?: string,
 ): Promise<void> {
   if (blob.size === 0) throw new Error("File is empty");
 
@@ -18,6 +22,7 @@ export async function uploadBlob(
       name,
       mimeType: blob.type || "application/octet-stream",
       size: blob.size,
+      adminFolderId,
     }),
     signal,
   });
@@ -45,16 +50,17 @@ export async function uploadBlob(
   onProgress(1);
 }
 
-/** Ask the server to pull a Dropbox direct link into the user's folder. */
+/** Ask the server to pull a Dropbox direct link into the folder. */
 export async function importFromDropbox(
   name: string,
   link: string,
   signal: AbortSignal,
+  adminFolderId?: string,
 ): Promise<void> {
   const res = await fetch("/api/drive/import-dropbox", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, link }),
+    body: JSON.stringify({ name, link, adminFolderId }),
     signal,
   });
   if (!res.ok) {

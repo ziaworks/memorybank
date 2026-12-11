@@ -1,3 +1,4 @@
+import AddUserLink from "@/components/AddUserLink";
 import AdminBar from "@/components/AdminBar";
 import PageShell from "@/components/PageShell";
 import UserList, { type UserEntry } from "@/components/UserList";
@@ -62,6 +63,7 @@ export default async function UsersPage() {
       <AdminBar stories={stories} />
       <header className="mt-2 text-center">
         <h1 className="title text-[clamp(2.4rem,7vw,4.5rem)] leading-[1.2]">User List</h1>
+        <AddUserLink stories={stories} />
       </header>
 
       <main className="mx-auto mt-6 w-full max-w-2xl sm:mt-8">

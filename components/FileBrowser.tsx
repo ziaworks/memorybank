@@ -39,8 +39,11 @@ function Picture({ file, src }: { file: FileRow; src: string }) {
   );
 }
 
-/** A person's files, as an admin sees them: look or download, nothing else. */
-export default function FileBrowser({ folderId, files }: { folderId: string; files: FileRow[] }) {
+/**
+ * A folder's files, as an admin sees them: look or download, nothing else.
+ * `filesUrl` is where each one is served from, followed by its id.
+ */
+export default function FileBrowser({ filesUrl, files }: { filesUrl: string; files: FileRow[] }) {
   const [page, setPage] = useState(1);
   const top = useRef<HTMLDivElement>(null);
   const totalPages = Math.max(1, Math.ceil(files.length / PAGE_SIZE));
@@ -54,7 +57,7 @@ export default function FileBrowser({ folderId, files }: { folderId: string; fil
     <div ref={top}>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {files.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE).map((f) => {
-          const url = `/api/admin/people/${folderId}/files/${f.id}`;
+          const url = `${filesUrl}/${f.id}`;
           const openable = canDownload(f.mimeType);
           const picture = <Picture file={f} src={`${url}/thumbnail`} />;
           return (

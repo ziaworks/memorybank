@@ -13,9 +13,29 @@ import {
 } from "@/lib/drive";
 import { listUserRows, syncStoryNames, type UserRow } from "@/lib/sheet";
 
+/** One thing in a folder's list that can be opened. */
+function Row({ href, title, detail }: { href: string; title: string; detail: string }) {
+  return (
+    <li>
+      <Link
+        href={href}
+        className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-tint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-orange-ink"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-bold">{title}</span>
+          <span className="block truncate text-sm text-ink/70">{detail}</span>
+        </span>
+        <span aria-hidden className="text-2xl text-orange-ink">
+          ›
+        </span>
+      </Link>
+    </li>
+  );
+}
+
 /**
  * The admin's home page: the Stories and the people in them. With
- * `adminFolders` it is the page for the admins' project folders instead.
+ * `adminFolders` it is the page for the admins' shared project folders instead.
  */
 export default async function AdminHome({ adminFolders = false }: { adminFolders?: boolean }) {
   let stories: Story[] = [];
@@ -76,7 +96,9 @@ export default async function AdminHome({ adminFolders = false }: { adminFolders
           <Headline size="page" />
         )}
         <p className="mt-2 text-balance text-base leading-relaxed sm:text-lg">
-          Choose a Person to see their MemoryBank
+          {adminFolders
+            ? "Choose a folder to add or see files"
+            : "Choose a Person to see their MemoryBank"}
         </p>
       </header>
 
@@ -96,33 +118,35 @@ export default async function AdminHome({ adminFolders = false }: { adminFolders
               )}
               {shown.map((story) => {
                 const members = people.filter((p) => p.storyId === story.id);
+                // In an admin folder it is the folder that opens: an admin's own
+                // MemoryBank is private. Any users kept there are still listed.
+                const listed = adminFolders
+                  ? members.filter((p) => !adminEmails.includes(p.email.toLowerCase()))
+                  : members;
                 return (
                   <section key={story.id} className="panel">
                     <h2 className="panel-head font-medium [overflow-wrap:anywhere]">
                       {story.name}
-                      {members.length > 1 && ` (${members.length})`}
+                      {!adminFolders && members.length > 1 && ` (${members.length})`}
                     </h2>
-                    {members.length === 0 ? (
+                    {!adminFolders && members.length === 0 ? (
                       <p className="px-4 py-4 text-center text-ink/70">No users yet.</p>
                     ) : (
                       <ul className="divide-y-2 divide-orange/40">
-                        {members.map((p) => (
-                          <li key={p.folderId}>
-                            <Link
-                              href={`/admin/people/${p.folderId}`}
-                              className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-tint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-orange-ink"
-                            >
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate font-bold">{p.folderName}</span>
-                                <span className="block truncate text-sm text-ink/70">
-                                  {p.email}
-                                </span>
-                              </span>
-                              <span aria-hidden className="text-2xl text-orange-ink">
-                                ›
-                              </span>
-                            </Link>
-                          </li>
+                        {adminFolders && (
+                          <Row
+                            href={`/admin/folders/${story.id}`}
+                            title="Open folder"
+                            detail="Shared with all admins"
+                          />
+                        )}
+                        {listed.map((p) => (
+                          <Row
+                            key={p.folderId}
+                            href={`/admin/people/${p.folderId}`}
+                            title={p.folderName}
+                            detail={p.email}
+                          />
                         ))}
                       </ul>
                     )}

@@ -1,6 +1,7 @@
 import "server-only";
 import { auth } from "@/auth";
-import { findUserFolder } from "@/lib/drive";
+import { requireAdmin } from "@/lib/admin";
+import { findAdminFolder, findUserFolder } from "@/lib/drive";
 import { hasSigned } from "@/lib/signup";
 
 export type UserContext =
@@ -22,4 +23,28 @@ export async function getUserContext(): Promise<UserContext> {
   const folder = await findUserFolder(email);
   if (!folder) return { status: "not_assigned", email };
   return { status: "ok", email, folder: { id: folder.id, name: folder.name } };
+}
+
+export type UploadTarget =
+  | { ok: true; folder: { id: string; name: string } }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Where an upload goes: the signed-in person's own MemoryBank or, when
+ * `adminFolderId` is given by an admin, that shared admin folder.
+ */
+export async function getUploadTarget(adminFolderId?: string): Promise<UploadTarget> {
+  if (adminFolderId !== undefined) {
+    if (!(await requireAdmin())) return { ok: false, status: 403, error: "Not allowed" };
+    const folder = await findAdminFolder(String(adminFolderId));
+    if (!folder) return { ok: false, status: 404, error: "That folder was not found" };
+    return { ok: true, folder: { id: folder.id, name: folder.name } };
+  }
+  const ctx = await getUserContext();
+  if (ctx.status === "signed_out") return { ok: false, status: 401, error: "Not signed in" };
+  if (ctx.status === "needs_signup")
+    return { ok: false, status: 403, error: "Finish signing up first" };
+  if (ctx.status === "not_assigned")
+    return { ok: false, status: 403, error: "Your account has not been set up yet" };
+  return { ok: true, folder: ctx.folder };
 }

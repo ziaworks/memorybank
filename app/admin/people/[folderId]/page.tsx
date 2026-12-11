@@ -53,23 +53,12 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
         </p>
         <p className="mt-1">
           {release?.startsWith("https://") ? (
-            <span className="flex justify-center gap-5">
-              <a
-                href={release}
-                target="_blank"
-                rel="noopener"
-                className="label underline underline-offset-4"
-              >
-                Signed release
-              </a>
-              <a
-                href={`/api/admin/people/${folderId}/release`}
-                aria-label="Download signed release"
-                className="label underline underline-offset-4"
-              >
-                Download
-              </a>
-            </span>
+            <a
+              href={`/api/admin/people/${folderId}/release`}
+              className="label underline underline-offset-4"
+            >
+              Download Release
+            </a>
           ) : (
             <span className="text-ink/75">Has not signed the release yet.</span>
           )}
@@ -83,7 +72,7 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
           </h2>
           <div className="p-3 sm:p-5">
             {files ? (
-              <FileBrowser folderId={folderId} files={files} />
+              <FileBrowser filesUrl={`/api/admin/people/${folderId}/files`} files={files} />
             ) : (
               <p className="py-4 text-center text-ink/75">
                 Only {person.firstName || "its owner"} can see what&rsquo;s in this MemoryBank.
