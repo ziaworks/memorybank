@@ -1,0 +1,92 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import RemoveUserDialog from "@/components/RemoveUserDialog";
+import { focusRing, smallButton } from "@/components/ui";
+
+export type UserEntry = {
+  email: string;
+  name: string;
+  role: "Admin" | "User";
+  /** The Story they are in, or "" if they are not in one yet. */
+  story: string;
+  folderId: string | null;
+  /** Why they can't be removed, if they can't. */
+  fixed: "You" | "Built in" | null;
+};
+
+export default function UserList({ users }: { users: UserEntry[] }) {
+  const router = useRouter();
+  const [removing, setRemoving] = useState<UserEntry | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
+
+  return (
+    <section className="panel" aria-labelledby="users-heading">
+      <h2 id="users-heading" className="panel-head font-medium">
+        All users ({users.length})
+      </h2>
+      {warning && (
+        <p role="alert" className="px-4 pt-3 text-sm text-danger">
+          {warning}
+        </p>
+      )}
+      <ul className="divide-y-2 divide-orange/40">
+        {users.map((u) => (
+          <li key={u.email} className="flex min-h-16 items-center gap-3 px-3 py-3 sm:px-4">
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              <span className="block font-bold">
+                {u.folderId ? (
+                  <Link
+                    href={`/admin/people/${u.folderId}`}
+                    className={`underline-offset-4 hover:underline ${focusRing}`}
+                  >
+                    {u.name || u.email}
+                  </Link>
+                ) : (
+                  u.name || u.email
+                )}
+              </span>
+              {u.name && <span className="block text-sm text-ink/70">{u.email}</span>}
+              <span className="block text-sm text-ink/70">
+                {u.story || "Not in a Story yet"}
+              </span>
+            </span>
+            {/* Role over the button on a phone, side by side on wider screens. */}
+            <span className="flex w-20 shrink-0 flex-col items-center gap-1 sm:w-auto sm:flex-row sm:gap-3">
+              <span className="label sm:w-14 sm:text-center">
+                <span className="sr-only">Role: </span>
+                {u.role}
+              </span>
+              {u.fixed ? (
+                <span className="w-20 text-center text-sm text-ink/60">{u.fixed}</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setRemoving(u)}
+                  aria-label={`Remove ${u.name || u.email}`}
+                  className={`${smallButton} w-20 px-1!`}
+                >
+                  Remove
+                </button>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {removing && (
+        <RemoveUserDialog
+          email={removing.email}
+          name={removing.name || removing.email}
+          onCancel={() => setRemoving(null)}
+          onRemoved={(sheetWarning) => {
+            setWarning(sheetWarning ?? null);
+            setRemoving(null);
+            router.refresh();
+          }}
+        />
+      )}
+    </section>
+  );
+}

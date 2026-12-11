@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import AddUserDialog, { type StoryOption } from "@/components/AddUserDialog";
 import { focusRing } from "@/components/ui";
@@ -12,10 +13,14 @@ const item = `label flex min-h-12 w-full items-center px-4 text-left hover:bg-ti
 export default function AdminBar({
   stories,
   back = false,
+  inAdminFolders = false,
 }: {
   stories: StoryOption[];
   back?: boolean;
+  /** On the admin folders page, or looking at someone in one of those folders. */
+  inAdminFolders?: boolean;
 }) {
+  const atHome = usePathname() === "/";
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
@@ -42,8 +47,11 @@ export default function AdminBar({
   return (
     <div className="flex items-center justify-between gap-3">
       {back ? (
-        <Link href="/" className={`label flex min-h-11 items-center hover:underline ${focusRing}`}>
-          ‹ All stories
+        <Link
+          href={inAdminFolders ? "/admin/folders" : "/"}
+          className={`label flex min-h-11 items-center hover:underline ${focusRing}`}
+        >
+          {inAdminFolders ? "‹ Admin folders" : "‹ All stories"}
         </Link>
       ) : (
         <span />
@@ -68,6 +76,11 @@ export default function AdminBar({
             aria-label="Admin menu"
             className="panel absolute right-0 top-full z-20 mt-2 w-60 divide-y-2 divide-orange/40 shadow-lg"
           >
+            {!atHome && (
+              <Link href="/" onClick={() => setOpen(false)} className={item}>
+                Home
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -78,6 +91,16 @@ export default function AdminBar({
             >
               Add new user
             </button>
+            <Link href="/admin/users" onClick={() => setOpen(false)} className={item}>
+              Users
+            </Link>
+            <Link
+              href={inAdminFolders ? "/" : "/admin/folders"}
+              onClick={() => setOpen(false)}
+              className={item}
+            >
+              {inAdminFolders ? "Story Folders" : "Admin Folders"}
+            </Link>
             <Link href="/portal" onClick={() => setOpen(false)} className={item}>
               Access my portal
             </Link>

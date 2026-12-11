@@ -1,5 +1,6 @@
 import "server-only";
 import { auth as gauth, drive as gdrive } from "@googleapis/drive";
+import { canDownload } from "@/lib/format";
 
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 
@@ -9,7 +10,11 @@ export type UserIdentity = {
   lastName: string;
 };
 
-export type Story = { id: string; name: string };
+/**
+ * `adminProject`: it lives in "_ADMIN PROJECT FOLDERS". `rootFor`: the email of
+ * the person it was added for with "Add New", if it was.
+ */
+export type Story = { id: string; name: string; adminProject: boolean; rootFor?: string };
 
 export type Assignment = {
   email: string;
@@ -19,6 +24,8 @@ export type Assignment = {
   folderName: string;
   storyId: string;
   storyName: string;
+  /** The Story they were in before they were given more root folders. */
+  homeStoryId?: string;
 };
 
 export function requireEnv(name: string): string {
@@ -121,8 +128,13 @@ export async function listStories(): Promise<Story[]> {
   const top = await foldersIn(requireEnv("DRIVE_ROOT_FOLDER_ID"));
   const group = top.find(isAdminGroup);
   const projects = group ? await foldersIn(group.id) : [];
-  return [...top.filter(isTopStory), ...projects]
-    .map(({ id, name }) => ({ id, name }))
+  const story = (adminProject: boolean) => (f: DriveFolder) => ({
+    id: f.id,
+    name: f.name,
+    adminProject,
+    rootFor: f.props.rootFor,
+  });
+  return [...top.filter(isTopStory).map(story(false)), ...projects.map(story(true))]
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
 }
 
@@ -164,60 +176,91 @@ export async function ensureAdminProject(user: UserIdentity): Promise<Story> {
       fields: "id",
       supportsAllDrives: true,
     });
-    return { id: mine.id, name: mine.name };
+    return { id: mine.id, name: mine.name, adminProject: true };
   }
 
   // Another admin with the same first name already has the short one.
   const taken = candidates.some((f) => sameName(f.name, usual));
   const name = taken ? nameFor(`${first} ${user.lastName.trim()}`.trim()) : usual;
-  return { id: await createFolder(name, groupId, { adminEmail: email }), name };
+  return { id: await createFolder(name, groupId, { adminEmail: email }), name, adminProject: true };
 }
 
 /* ------------------------------------------------------------------ */
-/* Signed releases: one document per person, in a folder of their own. */
+/* Signed releases: each Story has a "Releases and Contracts" folder,  */
+/* and a person's release is kept in the Story their files are in.     */
 /* ------------------------------------------------------------------ */
 
-// Marks the folder so it is not mistaken for a Story.
+const RELEASES_NAME = "Releases and Contracts";
+// Marks these folders, so they can be renamed in Drive and still be found.
 const RELEASES_KIND = "releases";
 
-async function releasesFolderId(): Promise<string> {
-  const drive = driveClient();
-  const root = requireEnv("DRIVE_ROOT_FOLDER_ID");
-  const found = await drive.files.list({
-    q: `'${q(root)}' in parents and mimeType='${FOLDER_MIME}' and trashed=false and appProperties has { key='kind' and value='${RELEASES_KIND}' }`,
-    fields: "files(id)",
-    pageSize: 1,
-    spaces: "drive",
-    supportsAllDrives: true,
-    includeItemsFromAllDrives: true,
-  });
-  if (found.data.files?.[0]?.id) return found.data.files[0].id;
-  const created = await drive.files.create({
-    requestBody: {
-      name: "Signed Releases",
-      mimeType: FOLDER_MIME,
-      parents: [root],
-      appProperties: { kind: RELEASES_KIND },
-    },
-    fields: "id",
-    supportsAllDrives: true,
-  });
-  return created.data.id!;
+// One lookup per Story at a time, so two requests can't both make the folder.
+const releasesLookups = new Map<string, Promise<string>>();
+
+/** The Story's "Releases and Contracts" folder, made if it is not there yet. */
+function releasesFolderIn(storyId: string): Promise<string> {
+  let lookup = releasesLookups.get(storyId);
+  if (!lookup) {
+    lookup = (async () => {
+      const found = (await foldersIn(storyId)).find(
+        (f) => f.props.kind === RELEASES_KIND || f.name.trim() === RELEASES_NAME,
+      );
+      return found?.id ?? createFolder(RELEASES_NAME, storyId, { kind: RELEASES_KIND });
+    })().finally(() => releasesLookups.delete(storyId));
+    releasesLookups.set(storyId, lookup);
+  }
+  return lookup;
 }
 
-/** Saves `text` as a Google Doc and returns its link. */
-export async function saveSignedRelease(name: string, text: string): Promise<string> {
+/**
+ * Saves `text` as a Google Doc and returns its link. Someone who is not in a
+ * Story yet has theirs wait in the main folder until they are added to one.
+ */
+export async function saveSignedRelease(
+  email: string,
+  name: string,
+  text: string,
+): Promise<string> {
+  const folder = await findUserFolder(email, { fresh: true });
+  const parent = folder
+    ? await releasesFolderIn(folder.storyId)
+    : requireEnv("DRIVE_ROOT_FOLDER_ID");
   const res = await driveClient().files.create({
     requestBody: {
       name,
       mimeType: "application/vnd.google-apps.document",
-      parents: [await releasesFolderId()],
+      parents: [parent],
+      appProperties: { releaseFor: email.toLowerCase() },
     },
     media: { mimeType: "text/plain", body: text },
     fields: "id,webViewLink",
     supportsAllDrives: true,
   });
   return res.data.webViewLink ?? `https://docs.google.com/document/d/${res.data.id}`;
+}
+
+/** Brings a person's signed releases to the Story they are in now. */
+async function moveReleases(email: string, storyId: string): Promise<void> {
+  const target = await releasesFolderIn(storyId);
+  const drive = driveClient();
+  const res = await drive.files.list({
+    q: `trashed=false and appProperties has { key='releaseFor' and value='${q(email)}' }`,
+    fields: "files(id,parents)",
+    pageSize: 100,
+    spaces: "drive",
+    supportsAllDrives: true,
+    includeItemsFromAllDrives: true,
+  });
+  for (const file of res.data.files ?? []) {
+    if (file.parents?.includes(target)) continue;
+    await drive.files.update({
+      fileId: file.id!,
+      addParents: target,
+      removeParents: (file.parents ?? []).join(","),
+      fields: "id",
+      supportsAllDrives: true,
+    });
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -336,6 +379,12 @@ export async function assignUser(
   }
 
   clearFolderCache(email);
+  try {
+    await moveReleases(email, storyId);
+  } catch (err) {
+    // They are in the Story either way; only the release is still in its old place.
+    console.error("[drive] could not move the signed release", err);
+  }
   return { folderId, folderName, story, moved };
 }
 
@@ -425,6 +474,7 @@ export async function findPersonFolder(
         folderName: data.name ?? "",
         storyId: story.id,
         storyName: story.name,
+        homeStoryId: props.homeStory,
       };
     }
   } catch (err) {
@@ -432,6 +482,53 @@ export async function findPersonFolder(
   }
   personCache.set(folderId, { at: Date.now(), value });
   return value;
+}
+
+/**
+ * The root folders a person can be switched between: the one they are in, the
+ * one they started in, and any that were added for them.
+ */
+export function rootFoldersOf(person: Assignment, stories: Story[]): Story[] {
+  const email = person.email.toLowerCase();
+  return stories.filter(
+    (s) => s.id === person.storyId || s.id === person.homeStoryId || s.rootFor === email,
+  );
+}
+
+/**
+ * Makes "First Last's Folder (2)", (3)... in the same place as the folder the
+ * person is in. Their first one counts as number 1. It does not move them.
+ */
+export async function addRootFolder(person: Assignment): Promise<Story> {
+  const email = person.email.toLowerCase();
+  const root = requireEnv("DRIVE_ROOT_FOLDER_ID");
+  const stories = await listStories();
+  const current = stories.find((s) => s.id === person.storyId);
+  const adminProject = current?.adminProject ?? false;
+  const group = adminProject ? (await foldersIn(root)).find(isAdminGroup) : undefined;
+
+  const owner = `${person.firstName} ${person.lastName}`.trim() || person.folderName;
+  const base = `${owner.replace(/[\u0000-\u001f\\/]/g, " ").slice(0, 100)}'s Folder`;
+  // "Folder(2)" typed in Drive counts the same as "Folder (2)".
+  const taken = (name: string) =>
+    stories.some((s) => sameName(s.name.replace(/\s*\(/g, " ("), name));
+  let n = 2;
+  while (taken(`${base} (${n})`)) n++;
+  const name = `${base} (${n})`;
+
+  // Remember where they started, so they can be switched back.
+  if (!person.homeStoryId) {
+    await driveClient().files.update({
+      fileId: person.folderId,
+      requestBody: { appProperties: { homeStory: person.storyId } },
+      fields: "id",
+      supportsAllDrives: true,
+    });
+    personCache.delete(person.folderId);
+  }
+  const id = await createFolder(name, group?.id ?? root, { rootFor: email });
+  await releasesFolderIn(id);
+  return { id, name, adminProject, rootFor: email };
 }
 
 /* ------------------------------------------------------------------ */
@@ -497,20 +594,51 @@ async function findFileInFolder(folderId: string, fileId: string) {
   }
 }
 
-/** The bytes of one file in the folder, for an admin to view or download. */
+/**
+ * The bytes of one file in the folder, to view or download. Google's own
+ * documents have no file of their own, so they come out as PDFs.
+ */
 export async function fetchFileContent(folderId: string, fileId: string, range: string | null) {
   const file = await findFileInFolder(folderId, fileId);
-  // Google's own document types have no bytes to download.
-  if (!file?.id || file.mimeType?.startsWith("application/vnd.google-apps")) return null;
+  return file ? readFile(file, range) : null;
+}
+
+/** The signed release at `link` (the one recorded in the sheet), as a PDF. */
+export async function fetchRelease(link: string) {
+  const id = /\/d\/([\w-]+)/.exec(link)?.[1];
+  if (!id) return null;
+  try {
+    const { data } = await driveClient().files.get({
+      fileId: id,
+      fields: "id,name,mimeType,trashed",
+      supportsAllDrives: true,
+    });
+    return !data.trashed && data.name?.startsWith("Release - ") ? readFile(data, null) : null;
+  } catch (err) {
+    if ((err as { code?: number | string }).code == 404) return null;
+    throw err;
+  }
+}
+
+async function readFile(
+  file: { id?: string | null; name?: string | null; mimeType?: string | null },
+  range: string | null,
+) {
+  const mimeType = file.mimeType ?? "application/octet-stream";
+  if (!file.id || !canDownload(mimeType)) return null;
+  const asPdf = mimeType.startsWith("application/vnd.google-apps");
   const { token } = await ownerAuth().getAccessToken();
   const res = await fetch(
-    `https://www.googleapis.com/drive/v3/files/${file.id}?alt=media&supportsAllDrives=true`,
-    { headers: { Authorization: `Bearer ${token}`, ...(range ? { Range: range } : {}) } },
+    `https://www.googleapis.com/drive/v3/files/${file.id}${
+      asPdf ? "/export?mimeType=application%2Fpdf" : "?alt=media&supportsAllDrives=true"
+    }`,
+    { headers: { Authorization: `Bearer ${token}`, ...(range && !asPdf ? { Range: range } : {}) } },
   );
   if (!res.ok || !res.body) return null;
+  const name = file.name ?? "file";
   return {
-    name: file.name ?? "file",
-    mimeType: file.mimeType ?? "application/octet-stream",
+    name: asPdf ? `${name}.pdf` : name,
+    mimeType: asPdf ? "application/pdf" : mimeType,
     res,
   };
 }

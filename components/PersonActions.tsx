@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { StoryOption } from "@/components/AddUserDialog";
-import { field, messageOf, postJson, smallButton } from "@/components/ui";
+import RemoveUserDialog from "@/components/RemoveUserDialog";
+import { field, focusRing, messageOf, postJson, smallButton } from "@/components/ui";
 
 type Person = {
   email: string;
@@ -12,15 +13,19 @@ type Person = {
   storyId: string;
 };
 
-/** Move someone to another Story, change their admin access, or remove them. */
+/** Switch someone's root folder, change their admin access, or remove them. */
 export default function PersonActions({
   person,
+  folderId,
   stories,
   isAdmin,
   isSelf,
   isBuiltIn,
 }: {
   person: Person;
+  /** The person's own folder. */
+  folderId: string;
+  /** Only the root folders that belong to this person. */
   stories: StoryOption[];
   isAdmin: boolean;
   isSelf: boolean;
@@ -29,7 +34,8 @@ export default function PersonActions({
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [refreshing, startRefresh] = useTransition();
-  const [confirming, setConfirming] = useState<"admin" | "remove" | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const busy = saving || refreshing;
 
@@ -43,7 +49,7 @@ export default function PersonActions({
       setMsg({ ok: false, text: messageOf(err) });
     } finally {
       setSaving(false);
-      setConfirming(null);
+      setConfirming(false);
     }
   }
 
@@ -53,25 +59,17 @@ export default function PersonActions({
       return `Moved to ${r.storyName}.${r.sheetWarning ? ` ${r.sheetWarning}` : ""}`;
     });
 
+  const addFolder = () =>
+    run(async () => {
+      const r = await postJson("/api/admin/new-folder", { folderId });
+      return `Created ${r.storyName}. Choose it above to move them there.`;
+    });
+
   const setRole = (role: "admin" | "user") =>
     run(async () => {
       await postJson("/api/admin/role", { email: person.email, role });
       return role === "admin" ? "They are now an admin." : "They are no longer an admin.";
     });
-
-  async function remove() {
-    setMsg(null);
-    setSaving(true);
-    try {
-      await postJson("/api/admin/remove", { email: person.email });
-      router.push("/");
-      router.refresh();
-    } catch (err) {
-      setMsg({ ok: false, text: messageOf(err) });
-      setSaving(false);
-      setConfirming(null);
-    }
-  }
 
   const confirm = (question: string, yes: string, onYes: () => void) => (
     <div className="flex flex-wrap items-center justify-center gap-2">
@@ -84,7 +82,7 @@ export default function PersonActions({
       >
         {yes}
       </button>
-      <button type="button" onClick={() => setConfirming(null)} disabled={busy} className={smallButton}>
+      <button type="button" onClick={() => setConfirming(false)} disabled={busy} className={smallButton}>
         Cancel
       </button>
     </div>
@@ -92,10 +90,23 @@ export default function PersonActions({
 
   return (
     <div className="space-y-4">
-      <label className="label block">
-        Story
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <label htmlFor="root-folder" className="label">
+            Change Root Folder
+          </label>
+          <button
+            type="button"
+            onClick={addFolder}
+            disabled={busy}
+            className={`label min-h-10 underline underline-offset-4 disabled:opacity-45 ${focusRing}`}
+          >
+            Add New
+          </button>
+        </div>
         <select
-          className={`${field} mt-1 font-normal not-italic`}
+          id="root-folder"
+          className={field}
           value={person.storyId}
           disabled={busy}
           onChange={(e) => move(e.target.value)}
@@ -106,19 +117,13 @@ export default function PersonActions({
             </option>
           ))}
         </select>
-      </label>
+      </div>
 
-      {confirming === "admin" ? (
+      {confirming ? (
         confirm(
           "Make them an admin? They will see everyone’s files and can add or remove people.",
           "Make admin",
           () => setRole("admin"),
-        )
-      ) : confirming === "remove" ? (
-        confirm(
-          "Remove their access? Their folder and files stay in Drive.",
-          "Remove access",
-          remove,
         )
       ) : (
         !isSelf && (
@@ -136,7 +141,7 @@ export default function PersonActions({
             ) : (
               <button
                 type="button"
-                onClick={() => setConfirming("admin")}
+                onClick={() => setConfirming(true)}
                 disabled={busy}
                 className={smallButton}
               >
@@ -145,11 +150,12 @@ export default function PersonActions({
             )}
             <button
               type="button"
-              onClick={() => setConfirming("remove")}
-              disabled={busy}
+              onClick={() => setRemoving(true)}
+              disabled={busy || isBuiltIn}
+              title={isBuiltIn ? "This admin is built in" : undefined}
               className={smallButton}
             >
-              Remove access
+              Remove user
             </button>
           </div>
         )
@@ -162,6 +168,18 @@ export default function PersonActions({
         >
           {msg.text}
         </p>
+      )}
+
+      {removing && (
+        <RemoveUserDialog
+          email={person.email}
+          name={`${person.firstName} ${person.lastName}`.trim() || person.email}
+          onCancel={() => setRemoving(false)}
+          onRemoved={() => {
+            router.push("/");
+            router.refresh();
+          }}
+        />
       )}
     </div>
   );

@@ -68,6 +68,7 @@ export async function completeSignup(who: Signature): Promise<void> {
   ].join("\n\n");
 
   const releaseLink = await saveSignedRelease(
+    email,
     `Release - ${name} (${email}) - ${now.slice(0, 10)}`,
     document,
   );

@@ -1,6 +1,26 @@
 import { NextResponse } from "next/server";
-import { trashUserFile } from "@/lib/drive";
+import { fetchFileContent, trashUserFile } from "@/lib/drive";
+import { fileResponse } from "@/lib/file-response";
 import { getUserContext } from "@/lib/session";
+
+export const maxDuration = 300;
+
+/** Downloads one of the signed-in person's own files. */
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const ctx = await getUserContext();
+    if (ctx.status === "signed_out") return new Response("Not signed in", { status: 401 });
+    if (ctx.status !== "ok") return new Response("Not allowed", { status: 403 });
+    const { id } = await params;
+    // Only a file that sits in their own folder comes back.
+    const file = await fetchFileContent(ctx.folder.id, id, req.headers.get("range"));
+    if (!file) return new Response("That file can't be downloaded.", { status: 404 });
+    return fileResponse(file, true);
+  } catch (err) {
+    console.error("[drive/files download]", err);
+    return new Response("Could not download that file.", { status: 500 });
+  }
+}
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {

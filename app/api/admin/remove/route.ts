@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
-import { clearAdminCache, requireAdmin } from "@/lib/admin";
+import { builtInAdmins, clearAdminCache, requireAdmin } from "@/lib/admin";
 import { listAssignments, removeAccess } from "@/lib/drive";
 import { findUserRow, upsertUserRow } from "@/lib/sheet";
 
-/** Takes away a person's folder access and any admin access. Files stay in Drive. */
+/**
+ * Takes away a person's folder access and any admin access. Nothing in Drive is
+ * ever deleted: their folder, files and signed release stay where they are.
+ */
 export async function POST(req: Request) {
   const admin = await requireAdmin();
   if (!admin) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
@@ -14,6 +17,12 @@ export async function POST(req: Request) {
     if (!email) return NextResponse.json({ error: "Missing email." }, { status: 400 });
     if (email === admin) {
       return NextResponse.json({ error: "You can't remove your own access." }, { status: 400 });
+    }
+    if (builtInAdmins().includes(email)) {
+      return NextResponse.json(
+        { error: "That admin is built in and can't be removed here." },
+        { status: 400 },
+      );
     }
 
     // Read the current details first so the sheet row can be marked Removed.

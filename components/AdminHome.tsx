@@ -1,7 +1,8 @@
 import Link from "next/link";
 import AdminBar from "@/components/AdminBar";
-import { AdminList, WaitingList } from "@/components/AdminPeople";
+import Headline from "@/components/Headline";
 import PageShell from "@/components/PageShell";
+import WaitingList from "@/components/WaitingList";
 import { addedAdmins, builtInAdmins } from "@/lib/admin";
 import {
   isDriveConfigured,
@@ -12,8 +13,11 @@ import {
 } from "@/lib/drive";
 import { listUserRows, syncStoryNames, type UserRow } from "@/lib/sheet";
 
-/** The admin's home page: every Story and the people in it. */
-export default async function AdminHome({ me }: { me: string }) {
+/**
+ * The admin's home page: the Stories and the people in them. With
+ * `adminFolders` it is the page for the admins' project folders instead.
+ */
+export default async function AdminHome({ adminFolders = false }: { adminFolders?: boolean }) {
   let stories: Story[] = [];
   let people: Assignment[] = [];
   let rows: UserRow[] = [];
@@ -50,20 +54,7 @@ export default async function AdminHome({ me }: { me: string }) {
       console.error("[admin] could not update Story names in the sheet", err);
     }
   }
-  const nameOf = (email: string) => {
-    const row = known.get(email);
-    const person = people.find((p) => p.email.toLowerCase() === email);
-    return (
-      `${row?.["First Name"] ?? ""} ${row?.["Last Name"] ?? ""}`.trim() || person?.folderName || ""
-    );
-  };
-  const fixed = builtInAdmins();
-  const adminEmails = [...new Set([...fixed, ...addedAdmins(rows)])];
-  const admins = adminEmails.map((email) => ({
-    email,
-    name: nameOf(email),
-    removable: !fixed.includes(email) && email !== me,
-  }));
+  const adminEmails = [...builtInAdmins(), ...addedAdmins(rows)];
 
   const placed = new Set(people.map((p) => p.email.toLowerCase()));
   const waiting = rows
@@ -73,11 +64,17 @@ export default async function AdminHome({ me }: { me: string }) {
     })
     .map((r) => ({ email: r.Email, firstName: r["First Name"], lastName: r["Last Name"] }));
 
+  const shown = stories.filter((s) => s.adminProject === adminFolders);
+
   return (
     <PageShell>
-      <AdminBar stories={stories} />
+      <AdminBar stories={stories} inAdminFolders={adminFolders} />
       <header className="mt-2 text-center">
-        <h1 className="title text-[clamp(2.4rem,7vw,4.5rem)] leading-[1.2]">Stories</h1>
+        {adminFolders ? (
+          <h1 className="title text-[clamp(2.4rem,7vw,4.5rem)] leading-[1.2]">Admin Folders</h1>
+        ) : (
+          <Headline size="page" />
+        )}
         <p className="mt-2 text-balance text-base leading-relaxed sm:text-lg">
           Choose a person to see what they&rsquo;ve added.
         </p>
@@ -91,7 +88,12 @@ export default async function AdminHome({ me }: { me: string }) {
         ) : (
           <>
             <div className="mx-auto flex max-w-xl flex-wrap justify-center gap-4 md:max-w-none">
-              {stories.map((story) => {
+              {shown.length === 0 && (
+                <p className="panel w-full max-w-xl px-4 py-4 text-center text-ink/70">
+                  {adminFolders ? "No admin folders yet." : "No Story folders yet."}
+                </p>
+              )}
+              {shown.map((story) => {
                 const members = people.filter((p) => p.storyId === story.id);
                 return (
                   <section
@@ -130,10 +132,11 @@ export default async function AdminHome({ me }: { me: string }) {
               })}
             </div>
 
-            <div className="mx-auto mt-8 max-w-xl space-y-4">
-              {waiting.length > 0 && <WaitingList people={waiting} stories={stories} />}
-              <AdminList admins={admins} />
-            </div>
+            {!adminFolders && waiting.length > 0 && (
+              <div className="mx-auto mt-8 max-w-xl">
+                <WaitingList people={waiting} stories={stories} />
+              </div>
+            )}
           </>
         )}
       </main>

@@ -14,7 +14,7 @@ export default async function Home() {
   if (!session?.user?.email) redirect("/login");
 
   return (await isAdminEmail(session.user.email)) ? (
-    <AdminHome me={session.user.email.toLowerCase()} />
+    <AdminHome />
   ) : (
     <Portal session={session} />
   );

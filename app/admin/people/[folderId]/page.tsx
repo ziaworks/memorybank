@@ -4,7 +4,7 @@ import FileBrowser from "@/components/FileBrowser";
 import PageShell from "@/components/PageShell";
 import PersonActions from "@/components/PersonActions";
 import { addedAdmins, builtInAdmins, requireAdminPage } from "@/lib/admin";
-import { findPersonFolder, listStories, listUserFiles } from "@/lib/drive";
+import { findPersonFolder, listStories, listUserFiles, rootFoldersOf } from "@/lib/drive";
 import { findUserRow } from "@/lib/sheet";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +34,11 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
 
   return (
     <PageShell>
-      <AdminBar stories={stories} back />
+      <AdminBar
+        stories={stories}
+        back
+        inAdminFolders={stories.some((s) => s.id === person.storyId && s.adminProject)}
+      />
       <header className="mt-2 text-center [overflow-wrap:anywhere]">
         <h1 className="title text-[clamp(2rem,6vw,3.5rem)] leading-[1.2]">{person.folderName}</h1>
         <p className="mt-2 text-base sm:text-lg">
@@ -47,14 +51,23 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
         </p>
         <p className="mt-1">
           {release?.startsWith("https://") ? (
-            <a
-              href={release}
-              target="_blank"
-              rel="noopener"
-              className="label underline underline-offset-4"
-            >
-              Signed release
-            </a>
+            <span className="flex justify-center gap-5">
+              <a
+                href={release}
+                target="_blank"
+                rel="noopener"
+                className="label underline underline-offset-4"
+              >
+                Signed release
+              </a>
+              <a
+                href={`/api/admin/people/${folderId}/release`}
+                aria-label="Download signed release"
+                className="label underline underline-offset-4"
+              >
+                Download
+              </a>
+            </span>
           ) : (
             <span className="text-ink/75">Has not signed the release yet.</span>
           )}
@@ -83,7 +96,8 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
                 lastName: person.lastName,
                 storyId: person.storyId,
               }}
-              stories={stories}
+              folderId={folderId}
+              stories={rootFoldersOf(person, stories)}
               isAdmin={isAdmin}
               isSelf={email === me}
               isBuiltIn={isBuiltIn}

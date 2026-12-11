@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Pagination from "@/components/Pagination";
 import { focusRing } from "@/components/ui";
-import { formatBytes } from "@/lib/format";
+import { canDownload, formatBytes } from "@/lib/format";
 
 const PAGE_SIZE = 24;
 
@@ -55,8 +55,7 @@ export default function FileBrowser({ folderId, files }: { folderId: string; fil
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {files.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE).map((f) => {
           const url = `/api/admin/people/${folderId}/files/${f.id}`;
-          // Google Docs and the like can only be opened in Google itself.
-          const openable = !f.mimeType.startsWith("application/vnd.google-apps");
+          const openable = canDownload(f.mimeType);
           const picture = <Picture file={f} src={`${url}/thumbnail`} />;
           return (
             <li key={f.id} className="flex min-w-0 flex-col border-2 border-orange">

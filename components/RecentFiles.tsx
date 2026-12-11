@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Pagination from "@/components/Pagination";
 import { focusRing, smallButton } from "@/components/ui";
-import { formatBytes } from "@/lib/format";
+import { canDownload, formatBytes } from "@/lib/format";
 
 const PAGE_SIZE = 25;
 
@@ -132,7 +132,7 @@ export default function RecentFiles({
       {shown.length > 0 && (
         <ul className="divide-y-2 divide-orange/40 border-2 border-orange">
           {shown.map((f) => (
-            // One line per file: picture, name over size, delete. Only the confirm step wraps.
+            // One line per file: picture, name over size, download, delete. Only the confirm step wraps.
             <li
               key={f.id}
               className={`flex items-center gap-3 px-3 py-2 text-sm ${confirmingId === f.id ? "flex-wrap" : ""}`}
@@ -144,6 +144,20 @@ export default function RecentFiles({
                 </span>
                 <span className="block text-xs text-ink/70">{formatBytes(f.size)}</span>
               </span>
+              {confirmingId !== f.id && canDownload(f.mimeType) && (
+                <a
+                  href={`/api/drive/files/${f.id}`}
+                  aria-label={`Download ${f.name}`}
+                  title="Download"
+                  className={`flex h-10 min-w-10 shrink-0 items-center justify-center font-bold text-orange-ink hover:bg-tint sm:px-2 ${focusRing}`}
+                >
+                  {/* An arrow on a phone, so the file name has room; the word when there is space. */}
+                  <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 sm:hidden" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />
+                  </svg>
+                  <span className="hidden sm:inline">Download</span>
+                </a>
+              )}
               {confirmingId === f.id ? (
                 <span className="flex w-full items-center justify-end gap-2 sm:w-auto">
                   <span className="text-xs font-bold text-danger">Delete this file?</span>
