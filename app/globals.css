@@ -63,7 +63,7 @@
   --cream: #f3ead7; /* page background */
   --orange: #f15525; /* frame, titles, outlines */
   --orange-deep: #f15525; /* table-header bars and main buttons */
-  --orange-ink: #f15525; /* small orange text */
+  --orange-ink: #ad380d; /* small orange text: darker so it stays readable on cream */
   --brown: #4d4222; /* header-bar outline */
   --ink: #000000; /* body text */
   --peach: color-mix(in srgb, #f15525 60%, #f3ead7); /* footer wordmark */
