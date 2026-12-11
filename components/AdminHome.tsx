@@ -45,7 +45,7 @@ export default async function AdminHome({ adminFolders = false }: { adminFolders
   const storyOf = new Map(people.map((p) => [p.email.toLowerCase(), p.storyName]));
   const outOfDate = [...storyOf].some(([email, name]) => {
     const row = known.get(email);
-    return row && row["Assigned Story"] !== name.trim();
+    return row && row["Assigned to"] !== name.trim();
   });
   if (outOfDate) {
     try {

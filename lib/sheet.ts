@@ -17,7 +17,7 @@ const HEADERS = [
   "First Name",
   "Last Name",
   "Email",
-  "Assigned Story",
+  "Assigned to",
   "Folder",
   "Status",
   "Updated At",
@@ -120,13 +120,13 @@ export async function findUserRow(email: string): Promise<UserRow | null> {
 }
 
 /**
- * Rewrites "Assigned Story" wherever it no longer matches, such as after a Story
+ * Rewrites "Assigned to" wherever it no longer matches, such as after a Story
  * folder is renamed in Drive. `current` maps each email to its Story's name.
  */
 export async function syncStoryNames(current: Map<string, string>): Promise<void> {
   const { sheets, spreadsheetId, range, rows, header } = await readSheet();
   const emailColumn = header.findIndex((x) => norm(x) === norm("Email"));
-  const storyColumn = header.findIndex((x) => norm(x) === norm("Assigned Story"));
+  const storyColumn = header.findIndex((x) => norm(x) === norm("Assigned to"));
   if (emailColumn < 0 || storyColumn < 0) return;
 
   const data = rows.flatMap((row, r) => {
@@ -170,7 +170,7 @@ export async function upsertUserRow(rec: SheetRecord): Promise<void> {
     "First Name": rec.firstName,
     "Last Name": rec.lastName,
     Email: rec.email.toLowerCase(),
-    "Assigned Story": rec.story,
+    "Assigned to": rec.story,
     Folder: rec.folder,
     Status: rec.status,
     "Updated At": new Date().toISOString(),
