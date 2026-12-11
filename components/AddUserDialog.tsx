@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import InviteButton from "@/components/InviteButton";
 import { field, focusRing, messageOf, postJson, primaryButton } from "@/components/ui";
 
 export type StoryOption = { id: string; name: string };
@@ -29,6 +30,8 @@ export default function AddUserDialog({
   const [asAdmin, setAsAdmin] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // Whoever was just added, so they can be sent an invitation.
+  const [added, setAdded] = useState<string | null>(null);
 
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -37,20 +40,24 @@ export default function AddUserDialog({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
+    setAdded(null);
     setSaving(true);
     try {
       // "User" sends no role, so adding an existing admin to a Story keeps them an admin.
       const r = await postJson("/api/admin/assign", {
         ...form,
+        // With no Story picked, a user gets a new folder; an admin, a project folder.
+        storyId: form.storyId || (asAdmin ? "" : "new"),
         ...(asAdmin ? { role: "admin" } : {}),
       });
       const name = `${form.firstName} ${form.lastName}`.trim();
-      const added = [
+      const summary = [
         asAdmin ? `${name} is now an admin.` : "",
         r.storyName ? `${name} was added to ${r.storyName}.` : "",
         r.sheetWarning ?? "",
       ];
-      setMsg({ ok: true, text: added.filter(Boolean).join(" ") });
+      setMsg({ ok: true, text: summary.filter(Boolean).join(" ") });
+      setAdded(form.email.trim().toLowerCase());
       setForm({ firstName: "", lastName: "", email: "", storyId: form.storyId });
       router.refresh();
     } catch (err) {
@@ -141,10 +148,9 @@ export default function AddUserDialog({
             className={`${field} mt-1 font-normal not-italic`}
             value={form.storyId}
             onChange={(e) => setForm({ ...form, storyId: e.target.value })}
-            required={!asAdmin}
           >
-            <option value="" disabled={!asAdmin}>
-              {asAdmin ? "Their own project folder" : "Choose a Story…"}
+            <option value="">
+              {asAdmin ? "Their own project folder" : "A new folder for them"}
             </option>
             {stories.map((s) => (
               <option key={s.id} value={s.id}>
@@ -163,6 +169,7 @@ export default function AddUserDialog({
             {msg.text}
           </p>
         )}
+        {added && <InviteButton key={added} email={added} className={`${primaryButton} bg-cream!`} />}
         <button type="submit" disabled={saving} className={primaryButton}>
           {saving ? "Adding…" : asAdmin ? "Add admin" : "Add user"}
         </button>

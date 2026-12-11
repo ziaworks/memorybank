@@ -65,11 +65,25 @@ export function allowSend(email: string, ip: string): boolean {
   return true;
 }
 
-export async function sendSignInEmail(to: string, url: string): Promise<void> {
+export function sendSignInEmail(to: string, url: string): Promise<void> {
   // Nothing the visitor typed goes into the message, so the form cannot be used
   // to send someone else's text.
   const intro = `Use this link to sign in to MemoryBank. It works for ${LINK_MINUTES} minutes.`;
   const ignore = "If you did not ask for it, you can ignore this email.";
+  return sendEmail({
+    to,
+    subject: "Your MemoryBank sign-in link",
+    text: `${intro}\n\n${url}\n\n${ignore}`,
+    html: `<p>${intro}</p><p><a href="${url}">Sign in to MemoryBank</a></p><p>${ignore}</p>`,
+  });
+}
+
+export async function sendEmail(message: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<void> {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -77,11 +91,9 @@ export async function sendSignInEmail(to: string, url: string): Promise<void> {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
+      ...message,
       from: process.env.EMAIL_FROM || "MemoryBank <signin@mail.zia.works>",
-      to: [to],
-      subject: "Your MemoryBank sign-in link",
-      text: `${intro}\n\n${url}\n\n${ignore}`,
-      html: `<p>${intro}</p><p><a href="${url}">Sign in to MemoryBank</a></p><p>${ignore}</p>`,
+      to: [message.to],
     }),
   });
   if (!res.ok) throw new Error(`Resend refused the email (${res.status}): ${await res.text()}`);

@@ -121,8 +121,12 @@ async function createFolder(
 const isAdminGroup = (f: DriveFolder) =>
   f.props.kind === ADMIN_GROUP_KIND || f.name.trim() === ADMIN_GROUP_NAME;
 
+// Old folders put away in Drive. The app never looks inside.
+const isArchive = (f: DriveFolder) => f.props.kind === "archive" || f.name.trim() === "_ARCHIVE";
+
 /** Top-level folders that hold people. */
-const isTopStory = (f: DriveFolder) => !isAdminGroup(f) && f.props.kind !== RELEASES_KIND;
+const isTopStory = (f: DriveFolder) =>
+  !isAdminGroup(f) && !isArchive(f) && f.props.kind !== RELEASES_KIND;
 
 export async function listStories(): Promise<Story[]> {
   const top = await foldersIn(requireEnv("DRIVE_ROOT_FOLDER_ID"));
@@ -183,6 +187,23 @@ export async function ensureAdminProject(user: UserIdentity): Promise<Story> {
   const taken = candidates.some((f) => sameName(f.name, usual));
   const name = taken ? nameFor(`${first} ${user.lastName.trim()}`.trim()) : usual;
   return { id: await createFolder(name, groupId, { adminEmail: email }), name, adminProject: true };
+}
+
+/**
+ * "First Last's Folder" in the main folder, for someone added without choosing
+ * a Story. Reuses the one made for them before, if there is one.
+ */
+export async function ensurePersonStory(user: UserIdentity): Promise<Story> {
+  const email = user.email.toLowerCase();
+  const stories = await listStories();
+  const mine = stories.find((s) => s.rootFor === email && !s.adminProject);
+  if (mine) return mine;
+
+  const base = `${folderNameFor(user)}'s Folder`;
+  let name = base;
+  for (let n = 2; stories.some((s) => sameName(s.name, name)); n++) name = `${base} (${n})`;
+  const id = await createFolder(name, requireEnv("DRIVE_ROOT_FOLDER_ID"), { rootFor: email });
+  return { id, name, adminProject: false, rootFor: email };
 }
 
 /* ------------------------------------------------------------------ */

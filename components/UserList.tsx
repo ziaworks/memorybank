@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import InviteButton from "@/components/InviteButton";
 import RemoveUserDialog from "@/components/RemoveUserDialog";
 import { focusRing, smallButton } from "@/components/ui";
 
@@ -52,6 +53,10 @@ export default function UserList({ users }: { users: UserEntry[] }) {
               <span className="block text-sm text-ink/70">
                 {u.story || "Not in a Story yet"}
               </span>
+              <InviteButton
+                email={u.email}
+                className={`label block min-h-8 text-sm underline underline-offset-4 disabled:no-underline ${focusRing}`}
+              />
             </span>
             {/* Role over the button on a phone, side by side on wider screens. */}
             <span className="flex w-20 shrink-0 flex-col items-center gap-1 sm:w-auto sm:flex-row sm:gap-3">

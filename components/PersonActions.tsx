@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { StoryOption } from "@/components/AddUserDialog";
+import InviteButton from "@/components/InviteButton";
 import RemoveUserDialog from "@/components/RemoveUserDialog";
 import { field, focusRing, messageOf, postJson, smallButton } from "@/components/ui";
 
@@ -118,6 +119,8 @@ export default function PersonActions({
           ))}
         </select>
       </div>
+
+      <InviteButton key={person.email} email={person.email} className={`${smallButton} w-full`} />
 
       {confirming ? (
         confirm(
