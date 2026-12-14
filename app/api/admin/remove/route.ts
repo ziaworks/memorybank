@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { builtInAdmins, clearAdminCache, requireAdmin } from "@/lib/admin";
+import { unshareDocs } from "@/lib/docs";
 import { listAssignments, removeAccess } from "@/lib/drive";
 import { findUserRow, upsertUserRow } from "@/lib/sheet";
 
@@ -50,7 +51,18 @@ export async function POST(req: Request) {
       sheetWarning = "Access removed, but the sheet could not be updated.";
     }
     clearAdminCache();
-    return NextResponse.json({ ok: true, sheetWarning });
+
+    const docsNote = await unshareDocs(email).then(
+      (still) =>
+        still
+          ? "The main MemoryBank folder is still shared with them in Google Drive. Remove that there."
+          : undefined,
+      (err) => {
+        console.error("[admin/remove] could not stop sharing documents", err);
+        return "Their access to Shared Documents could not be removed. Remove it in Google Drive.";
+      },
+    );
+    return NextResponse.json({ ok: true, sheetWarning, docsNote });
   } catch (err) {
     console.error("[admin/remove]", err);
     return NextResponse.json({ error: "Could not remove access." }, { status: 500 });

@@ -130,9 +130,17 @@ const isAdminGroup = (f: DriveFolder) =>
 // Old folders put away in Drive. The app never looks inside.
 const isArchive = (f: DriveFolder) => f.props.kind === "archive" || f.name.trim() === "_ARCHIVE";
 
+// The documents admins edit together. It sits outside the Admin Folder, so that
+// sharing it in Drive never shares anyone's MemoryBank.
+export const SHARED_DOCS_NAME = "Shared Documents";
+const SHARED_DOCS_KIND = "shared-docs";
+
+const isSharedDocs = (f: DriveFolder) =>
+  f.props.kind === SHARED_DOCS_KIND || f.name.trim() === SHARED_DOCS_NAME;
+
 /** Top-level folders that hold people. */
 const isTopStory = (f: DriveFolder) =>
-  !isAdminGroup(f) && !isArchive(f) && f.props.kind !== RELEASES_KIND;
+  !isAdminGroup(f) && !isSharedDocs(f) && !isArchive(f) && f.props.kind !== RELEASES_KIND;
 
 const adminFolder = (id: string): Story => ({ id, name: ADMIN_FOLDER_NAME, adminProject: true });
 
@@ -164,9 +172,26 @@ export async function ensureAdminFolder(): Promise<Story> {
   );
 }
 
+let sharedDocsLookup: Promise<string> | null = null;
+// Remembered, since Drive can take a few seconds to list a folder just made.
+let madeSharedDocs: string | null = null;
+
+/** The "Shared Documents" folder, made if it is not there yet. */
+export function ensureSharedDocs(): Promise<string> {
+  sharedDocsLookup ??= (async () => {
+    const root = requireEnv("DRIVE_ROOT_FOLDER_ID");
+    const found = (await foldersIn(root)).find(isSharedDocs);
+    if (found) return found.id;
+    if (madeSharedDocs) return madeSharedDocs;
+    madeSharedDocs = await createFolder(SHARED_DOCS_NAME, root, { kind: SHARED_DOCS_KIND });
+    return madeSharedDocs;
+  })().finally(() => (sharedDocsLookup = null));
+  return sharedDocsLookup;
+}
+
 /* ------------------------------------------------------------------ */
-/* The admins' shared workspace: the Admin Folder and the folders      */
-/* inside it, but never anyone's MemoryBank.                           */
+/* The admins' shared workspace: the Admin Folder, Shared Documents    */
+/* and the folders inside them, but never anyone's MemoryBank.         */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -177,7 +202,7 @@ const isMemoryBank = (name: string, props: Record<string, string>) =>
   ["ownerEmail", "firstName", "lastName", "invitedBy", "homeStory"].some((key) => key in props) ||
   /['’]s MemoryBank/i.test(name);
 
-/** `trail` runs from the Admin Folder down to this folder. */
+/** `trail` runs from the Admin Folder, or Shared Documents, down to this folder. */
 export type SharedFolder = { id: string; trail: { id: string; name: string }[] };
 
 const sharedCache = new Map<string, { at: number; value: SharedFolder }>();
@@ -192,11 +217,19 @@ export async function findSharedFolder(id: string): Promise<SharedFolder | null>
   const hit = sharedCache.get(id);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
 
-  const projects = (await listStories()).filter((s) => s.adminProject);
+  const top = await foldersIn(requireEnv("DRIVE_ROOT_FOLDER_ID"));
+  const roots = top.flatMap((f) => {
+    if (isAdminGroup(f)) return [{ id: f.id, name: ADMIN_FOLDER_NAME }];
+    return isSharedDocs(f) ? [{ id: f.id, name: SHARED_DOCS_NAME }] : [];
+  });
+  // Just made, and perhaps not listed yet.
+  if (madeSharedDocs && !roots.some((r) => r.id === madeSharedDocs)) {
+    roots.push({ id: madeSharedDocs, name: SHARED_DOCS_NAME });
+  }
   const trail: SharedFolder["trail"] = [];
   let current = id;
   for (let depth = 0; current && depth < 12; depth++) {
-    const project = projects.find((s) => s.id === current);
+    const project = roots.find((r) => r.id === current);
     if (project) {
       const value = { id, trail: [{ id: project.id, name: project.name }, ...trail] };
       sharedCache.set(id, { at: Date.now(), value });
@@ -693,7 +726,8 @@ export async function addRootFolder(person: Assignment, typed = ""): Promise<Sto
 
   const name = cleanFolderName(typed) || nextRootFolderName(person, stories);
   // The app keeps these names for its own folders.
-  if ([ADMIN_GROUP_NAME, ADMIN_FOLDER_NAME, "_ARCHIVE"].some((kept) => sameName(name, kept))) {
+  const kept = [ADMIN_GROUP_NAME, ADMIN_FOLDER_NAME, SHARED_DOCS_NAME, "_ARCHIVE"];
+  if (kept.some((taken) => sameName(name, taken))) {
     throw new FolderError("That name is used by MemoryBank. Try another.");
   }
   if (stories.some((s) => sameName(s.name, name))) {

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import AdminWorkspace from "@/components/AdminWorkspace";
 import { requireAdminPage } from "@/lib/admin";
-import { findSharedFolder } from "@/lib/drive";
+import { findSharedFolder, SHARED_DOCS_NAME } from "@/lib/drive";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +16,8 @@ export default async function SubfolderPage({
   await requireAdminPage();
   const { folderId } = await params;
   const folder = await findSharedFolder(folderId);
+  // Shared Documents has its own page.
+  if (folder?.trail[0].name === SHARED_DOCS_NAME) redirect("/admin/documents");
   // The Admin Folder itself, and anything that isn't shared, go to its page.
   if (!folder || folder.trail.length === 1) redirect("/admin/folders");
   return <AdminWorkspace folder={folder} />;

@@ -82,8 +82,8 @@ export default function PersonActions({
 
   const removeAdmin = () =>
     run(async () => {
-      await postJson("/api/admin/role", { email: person.email });
-      return "They are no longer an admin.";
+      const r = await postJson("/api/admin/role", { email: person.email });
+      return `They are no longer an admin.${r.docsNote ? ` ${r.docsNote}` : ""}`;
     });
 
   const setFriendsVisible = (visible: boolean) =>

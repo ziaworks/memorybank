@@ -23,6 +23,8 @@ export async function postJson(url: string, body: unknown) {
     folderId?: string;
     emailed?: boolean;
     signInUrl?: string;
+    docsNote?: string;
+    url?: string;
   };
   if (!res.ok) throw new Error(data.error ?? "Something went wrong. Please try again.");
   return data;

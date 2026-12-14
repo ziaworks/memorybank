@@ -7,6 +7,7 @@ import {
   ensurePersonStory,
   findUserFolder,
 } from "@/lib/drive";
+import { shareDocs } from "@/lib/docs";
 import { siteOrigin } from "@/lib/emailLink";
 import { findUserRow, upsertUserRow } from "@/lib/sheet";
 
@@ -106,12 +107,29 @@ export async function POST(req: Request) {
     }
     clearAdminCache();
 
+    // A new admin can edit the shared documents straight away.
+    let docsNote: string | undefined;
+    if (role === "Admin") {
+      const failed = await shareDocs([email]).then(
+        (sharing) => sharing.failed.length > 0,
+        (err) => {
+          console.error("[admin/assign] could not share documents", err);
+          return true;
+        },
+      );
+      if (failed) {
+        docsNote =
+          "They can’t edit Shared Documents yet: Google would not share the folder with that email.";
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       folderName: result?.folderName,
       storyName: result?.story.name,
       moved: result?.moved ?? false,
       sheetWarning,
+      docsNote,
       signInUrl: `${siteOrigin(req.headers.get("host"))}/login`,
     });
   } catch (err) {

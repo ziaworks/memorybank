@@ -16,7 +16,7 @@ export default function RemoveUserDialog({
   email: string;
   name: string;
   onCancel: () => void;
-  onRemoved: (sheetWarning?: string) => void;
+  onRemoved: (warning?: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [saving, setSaving] = useState(false);
@@ -31,7 +31,7 @@ export default function RemoveUserDialog({
     setSaving(true);
     try {
       const r = await postJson("/api/admin/remove", { email });
-      onRemoved(r.sheetWarning);
+      onRemoved([r.sheetWarning, r.docsNote].filter(Boolean).join(" ") || undefined);
     } catch (err) {
       setError(messageOf(err));
       setSaving(false);

@@ -8,7 +8,6 @@ import { isEmailSignInConfigured } from "@/lib/config";
 import {
   allowSend,
   createLinkToken,
-  LINK_MINUTES,
   sendSignInEmail,
   siteOrigin,
 } from "@/lib/emailLink";
@@ -51,7 +50,7 @@ const ERRORS: Record<string, string> = {
   details: "Enter your first name, last name and a valid email address.",
   wait: "A link was requested a moment ago. Wait a minute, then try again.",
   send: "We could not send the email. Please try again, or sign in with Google.",
-  link: "That sign-in link has expired or is not valid. Request a new one.",
+  link: "That sign-in link is not valid. Request a new one.",
 };
 
 const input =
@@ -76,10 +75,7 @@ export default async function EmailSignInPage({
             {sent ? (
               <div className="space-y-3 text-center text-base leading-relaxed" role="status">
                 <p className="label">Check your email.</p>
-                <p>
-                  We sent you a sign-in link. It works for {LINK_MINUTES} minutes. If you do not see
-                  it, check your spam folder.
-                </p>
+                <p>We sent you a sign-in link. If you do not see it, check your spam folder.</p>
               </div>
             ) : (
               <form action={sendLink} className="space-y-4">

@@ -17,7 +17,7 @@ export function inviteMessage({ to, firstName, isAdmin, url }: Invite) {
   const intro = isAdmin
     ? "You've been invited to MemoryBank, a place to share the photos, videos and files that hold your memories."
     : "Welcome to your MemoryBank!";
-  const how = "To get started, click the button below to open MemoryBank and sign in with your Gmail address.";
+  const how = "To get started, click the button below to open MemoryBank and sign in with your email address.";
   const button = isAdmin ? "Open MemoryBank" : "Open your MemoryBank";
   // Only admins get a line under the button.
   const after = isAdmin

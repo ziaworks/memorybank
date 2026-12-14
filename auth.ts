@@ -38,7 +38,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   // silently returns to the same account.
   providers: [
     Google({ authorization: { params: { prompt: "select_account" } } }),
-    // The emailed link (see lib/emailLink.ts). Only a valid, unexpired token signs in.
+    // The emailed link (see lib/emailLink.ts). Only a valid token signs in.
     Credentials({
       id: "email-link",
       credentials: { token: {} },

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { builtInAdmins, clearAdminCache, requireAdmin } from "@/lib/admin";
+import { unshareDocs } from "@/lib/docs";
 import { assignUser, ensurePersonStory, listAssignments, listStories } from "@/lib/drive";
 import { findUserRow, upsertUserRow } from "@/lib/sheet";
 
@@ -55,7 +56,18 @@ export async function POST(req: Request) {
       updatedBy: admin,
     });
     clearAdminCache();
-    return NextResponse.json({ ok: true });
+
+    const docsNote = await unshareDocs(email).then(
+      (still) =>
+        still
+          ? "They can still open Shared Documents, because the main MemoryBank folder is shared with them in Google Drive."
+          : undefined,
+      (err) => {
+        console.error("[admin/role] could not stop sharing documents", err);
+        return "Their access to Shared Documents could not be removed. Remove it in Google Drive.";
+      },
+    );
+    return NextResponse.json({ ok: true, docsNote });
   } catch (err) {
     console.error("[admin/role]", err);
     return NextResponse.json({ error: "Could not change admin access." }, { status: 500 });

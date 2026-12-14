@@ -94,6 +94,9 @@ export default function AdminBar({
             <Link href="/admin/users" onClick={() => setOpen(false)} className={item}>
               User List
             </Link>
+            <Link href="/admin/documents" onClick={() => setOpen(false)} className={item}>
+              Shared Documents
+            </Link>
             <Link
               href={inAdminFolders ? "/" : "/admin/folders"}
               onClick={() => setOpen(false)}

@@ -73,6 +73,7 @@ export default function AddUserDialog({
         asAdmin ? `${name} is now an admin.` : "",
         r.storyName ? `${name} was added to ${r.storyName}.` : "",
         r.sheetWarning ?? "",
+        r.docsNote ?? "",
       ];
       setAdded({
         email,

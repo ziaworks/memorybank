@@ -5,10 +5,12 @@ import { decode, encode } from "next-auth/jwt";
  * "Sign in with email": we email a link, and opening it proves the person owns
  * the address. That proof matters because folders and admin rights are matched
  * by email. There is no database, so the link carries its own details,
- * encrypted with AUTH_SECRET, and stops working after LINK_MINUTES.
+ * encrypted with AUTH_SECRET. It has no time limit, so anyone holding the email
+ * can sign in with it. Changing AUTH_SECRET is the only way to cancel links.
  */
 
-export const LINK_MINUTES = 15;
+// The token format needs an expiry date, so it gets one no one will reach.
+const LINK_SECONDS = 100 * 365 * 24 * 60 * 60;
 
 // Differs from the session cookie's salt, so neither can stand in for the other.
 const SALT = "memorybank.email-link";
@@ -20,11 +22,11 @@ export function createLinkToken(who: EmailIdentity): Promise<string> {
     token: { ...who, use: "email-link" },
     secret: process.env.AUTH_SECRET!,
     salt: SALT,
-    maxAge: LINK_MINUTES * 60,
+    maxAge: LINK_SECONDS,
   });
 }
 
-/** The details inside a link, or null if it is forged, damaged or expired. */
+/** The details inside a link, or null if it is forged or damaged. */
 export async function readLinkToken(token: unknown): Promise<EmailIdentity | null> {
   if (typeof token !== "string" || !token) return null;
   try {
@@ -68,7 +70,7 @@ export function allowSend(email: string, ip: string): boolean {
 export function sendSignInEmail(to: string, url: string): Promise<void> {
   // Nothing the visitor typed goes into the message, so the form cannot be used
   // to send someone else's text.
-  const intro = `Use this link to sign in to MemoryBank. It works for ${LINK_MINUTES} minutes.`;
+  const intro = "Use this link to sign in to MemoryBank.";
   const ignore = "If you did not ask for it, you can ignore this email.";
   return sendEmail({
     to,
