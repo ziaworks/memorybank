@@ -1,5 +1,6 @@
+import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin";
-import { fetchFileContent, findSharedFolder } from "@/lib/drive";
+import { fetchFileContent, findSharedFolder, trashUserFile } from "@/lib/drive";
 import { fileResponse } from "@/lib/file-response";
 
 export const maxDuration = 300;
@@ -21,5 +22,24 @@ export async function GET(
   } catch (err) {
     console.error("[admin/folders file]", err);
     return new Response("Could not open that file.", { status: 500 });
+  }
+}
+
+/** Moves a file in a shared folder to the Drive trash, where it can be got back. */
+export async function DELETE(
+  _req: Request,
+  { params }: { params: Promise<{ folderId: string; fileId: string }> },
+) {
+  if (!(await requireAdmin())) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
+  try {
+    const { folderId, fileId } = await params;
+    // Only a file directly in a shared folder, never a folder or anything in a MemoryBank.
+    if (!(await findSharedFolder(folderId)) || !(await trashUserFile(folderId, fileId))) {
+      return NextResponse.json({ error: "That file is not in this folder" }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("[admin/folders delete]", err);
+    return NextResponse.json({ error: "Could not delete that file" }, { status: 500 });
   }
 }

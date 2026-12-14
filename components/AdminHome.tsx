@@ -200,11 +200,7 @@ export default async function AdminHome() {
               })}
             </div>
 
-            {waiting.length > 0 && (
-              <div className="mt-8">
-                <WaitingList people={waiting} stories={stories} />
-              </div>
-            )}
+            <WaitingList people={waiting} stories={stories} />
           </>
         )}
       </main>

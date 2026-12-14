@@ -7,6 +7,7 @@ import {
   ensurePersonStory,
   findUserFolder,
 } from "@/lib/drive";
+import { siteOrigin } from "@/lib/emailLink";
 import { findUserRow, upsertUserRow } from "@/lib/sheet";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -111,6 +112,7 @@ export async function POST(req: Request) {
       storyName: result?.story.name,
       moved: result?.moved ?? false,
       sheetWarning,
+      signInUrl: `${siteOrigin(req.headers.get("host"))}/login`,
     });
   } catch (err) {
     if (err instanceof AssignError) {

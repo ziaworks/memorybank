@@ -21,10 +21,13 @@ type Files = React.ComponentProps<typeof FileBrowser>["files"];
  * in an "Admin Uploads" folder inside it.
  */
 export default function AdminUploads({
+  from,
   folderId,
   filesUrl,
   files,
 }: {
+  /** Whether this is someone's own MemoryBank or a folder without a user. */
+  from: "people" | "banks";
   /** The MemoryBank being added to. */
   folderId: string;
   filesUrl: string;
@@ -140,7 +143,7 @@ export default function AdminUploads({
         )}
         <div className="mt-4">
           {files.length > 0 ? (
-            <FileBrowser filesUrl={filesUrl} files={files} />
+            <FileBrowser filesUrl={filesUrl} files={files} zip={{ from, folderId }} />
           ) : (
             <p className="border-2 border-dashed border-orange/60 px-4 py-6 text-center text-ink/70">
               Nothing added by admins yet. Drop files in this box, or use Upload files.

@@ -22,6 +22,7 @@ export async function postJson(url: string, body: unknown) {
     storyName?: string;
     folderId?: string;
     emailed?: boolean;
+    signInUrl?: string;
   };
   if (!res.ok) throw new Error(data.error ?? "Something went wrong. Please try again.");
   return data;

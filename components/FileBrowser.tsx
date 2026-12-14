@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import Pagination from "@/components/Pagination";
 import Previewer, { previewOf } from "@/components/Previewer";
 import { focusRing } from "@/components/ui";
+import ZipControls, { toggled, ZipCheckbox, type ZipFrom } from "@/components/ZipControls";
 import { canDownload, formatBytes } from "@/lib/format";
 
 const PAGE_SIZE = 24;
@@ -41,10 +42,19 @@ function Picture({ file, src }: { file: FileRow; src: string }) {
 }
 
 /**
- * A folder's files, as an admin sees them: look or download, nothing else.
- * `filesUrl` is where each one is served from, followed by its id.
+ * A folder's files: look or download, nothing else. `filesUrl` is where each one
+ * is served from, followed by its id. `zip` lets an admin take several at once.
  */
-export default function FileBrowser({ filesUrl, files }: { filesUrl: string; files: FileRow[] }) {
+export default function FileBrowser({
+  filesUrl,
+  files,
+  zip,
+}: {
+  filesUrl: string;
+  files: FileRow[];
+  zip?: ZipFrom;
+}) {
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
   const [previewing, setPreviewing] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -57,6 +67,16 @@ export default function FileBrowser({ filesUrl, files }: { filesUrl: string; fil
 
   return (
     <div ref={top}>
+      {zip && (
+        <div className="mb-3">
+          <ZipControls
+            zip={zip}
+            files={files.filter((f) => canDownload(f.mimeType))}
+            selected={selected}
+            onSelected={setSelected}
+          />
+        </div>
+      )}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {files.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE).map((f) => {
           const url = `${filesUrl}/${f.id}`;
@@ -64,7 +84,16 @@ export default function FileBrowser({ filesUrl, files }: { filesUrl: string; fil
           const preview = previewOf(f, url);
           const picture = <Picture file={f} src={`${url}/thumbnail`} />;
           return (
-            <li key={f.id} className="flex min-w-0 flex-col border-2 border-orange">
+            <li key={f.id} className="relative flex min-w-0 flex-col border-2 border-orange">
+              {zip && openable && (
+                <label className="absolute left-0 top-0 z-10 flex h-10 w-10 cursor-pointer items-center justify-center bg-cream/85">
+                  <ZipCheckbox
+                    name={f.name}
+                    checked={selected.has(f.id)}
+                    onChange={() => setSelected(toggled(selected, f.id))}
+                  />
+                </label>
+              )}
               {preview ? (
                 <button
                   type="button"

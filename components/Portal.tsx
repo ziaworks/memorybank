@@ -68,14 +68,7 @@ export default async function Portal({
     <PageShell>
       {admin && <AdminBar stories={stories} back />}
       <header className="flex flex-col items-center text-center">
-        {!admin && (
-          <form action={signOutAction}>
-            <button type="submit" className={navButton}>
-              Sign Out
-            </button>
-          </form>
-        )}
-        <div className="mt-5 w-full">
+        <div className={`w-full ${admin ? "mt-5" : ""}`}>
           <Headline size="page" />
         </div>
         <p className="mt-3 max-w-2xl text-balance text-base leading-relaxed [overflow-wrap:anywhere] sm:text-lg">
@@ -128,6 +121,14 @@ export default async function Portal({
           />
         )}
       </main>
+
+      {!admin && (
+        <form action={signOutAction} className="mt-8 flex justify-center">
+          <button type="submit" className={navButton}>
+            Sign Out
+          </button>
+        </form>
+      )}
     </PageShell>
   );
 }

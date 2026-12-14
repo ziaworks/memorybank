@@ -922,6 +922,10 @@ export async function fetchRelease(link: string) {
   }
 }
 
+/** The bytes of a file already known to be one the reader may have. */
+export const openFile = (file: { id: string; name: string; mimeType: string }) =>
+  readFile(file, null);
+
 async function readFile(
   file: { id?: string | null; name?: string | null; mimeType?: string | null },
   range: string | null,

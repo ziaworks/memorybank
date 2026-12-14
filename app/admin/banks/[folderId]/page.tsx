@@ -94,11 +94,11 @@ export default async function BankPage({ params }: { params: Promise<{ folderId:
             Files ({files.length})
           </h2>
           <div className="p-3 sm:p-5">
-            <FileBrowser filesUrl={filesUrl} files={files} />
+            <FileBrowser filesUrl={filesUrl} files={files} zip={{ from: "banks", folderId }} />
           </div>
         </section>
 
-        <AdminUploads folderId={folderId} filesUrl={filesUrl} files={uploads} />
+        <AdminUploads from="banks" folderId={folderId} filesUrl={filesUrl} files={uploads} />
 
         {folders.length > 0 && (
           <section className="panel" aria-labelledby="folders-heading">

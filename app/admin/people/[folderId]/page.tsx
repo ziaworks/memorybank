@@ -81,7 +81,11 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
           </h2>
           <div className="p-3 sm:p-5">
             {files ? (
-              <FileBrowser filesUrl={`/api/admin/people/${folderId}/files`} files={files} />
+              <FileBrowser
+                filesUrl={`/api/admin/people/${folderId}/files`}
+                files={files}
+                zip={{ from: "people", folderId }}
+              />
             ) : (
               <p className="py-4 text-center text-ink/75">
                 Only {person.firstName || "its owner"} can see what&rsquo;s in this MemoryBank.
@@ -93,6 +97,7 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
         {/* Admins fill their own from their own page. */}
         {uploads && !isAdmin && (
           <AdminUploads
+            from="people"
             folderId={folderId}
             filesUrl={`/api/admin/people/${folderId}/files`}
             files={uploads}

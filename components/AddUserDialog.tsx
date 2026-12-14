@@ -8,6 +8,16 @@ import { field, focusRing, messageOf, postJson, primaryButton } from "@/componen
 export type StoryOption = { id: string; name: string; adminProject?: boolean };
 export type PersonDraft = { firstName: string; lastName: string; email: string };
 
+type Added = {
+  email: string;
+  admin: boolean;
+  summary: string;
+  /** Why the invite email didn't go out, if it didn't. */
+  inviteError: string | null;
+  /** The sign-in page, to send them by hand. */
+  url: string;
+};
+
 /** Pop-up where an admin adds a regular user or another admin. */
 export default function AddUserDialog({
   stories,
@@ -29,9 +39,11 @@ export default function AddUserDialog({
   });
   const [asAdmin, setAsAdmin] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  // Someone added whose invitation didn't go out, so it can be sent again.
-  const [unsent, setUnsent] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Who was just added. While this is set it is shown in place of the form.
+  const [added, setAdded] = useState<Added | null>(null);
+  const [copied, setCopied] = useState(false);
+  const link = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -39,8 +51,7 @@ export default function AddUserDialog({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setMsg(null);
-    setUnsent(null);
+    setError(null);
     setSaving(true);
     try {
       // "User" sends no role, so adding an existing admin to a Story keeps them an admin.
@@ -52,27 +63,41 @@ export default function AddUserDialog({
       });
       const name = `${form.firstName} ${form.lastName}`.trim();
       const email = form.email.trim().toLowerCase();
-      let invited: string;
+      let inviteError: string | null = null;
       try {
         await postJson("/api/admin/invite", { email });
-        invited = `Invite sent to ${email}.`;
       } catch (err) {
-        invited = `The invite did not send: ${messageOf(err)}`;
-        setUnsent(email);
+        inviteError = messageOf(err);
       }
       const summary = [
         asAdmin ? `${name} is now an admin.` : "",
         r.storyName ? `${name} was added to ${r.storyName}.` : "",
         r.sheetWarning ?? "",
-        invited,
       ];
-      setMsg({ ok: true, text: summary.filter(Boolean).join(" ") });
+      setAdded({
+        email,
+        admin: asAdmin,
+        summary: summary.filter(Boolean).join(" "),
+        inviteError,
+        url: r.signInUrl ?? `${window.location.origin}/login`,
+      });
+      setCopied(false);
       setForm({ firstName: "", lastName: "", email: "", storyId: form.storyId });
       router.refresh();
     } catch (err) {
-      setMsg({ ok: false, text: messageOf(err) });
+      setError(messageOf(err));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function copy(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      // Copying was refused: leave the link selected so it can be copied by hand.
+      link.current?.select();
     }
   }
 
@@ -89,109 +114,150 @@ export default function AddUserDialog({
       className="panel m-auto max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100%-1rem))] max-w-none text-left text-ink backdrop:bg-ink/60"
     >
       <h2 id="add-user-heading" className="panel-head font-medium">
-        Add New User
+        {added ? (added.admin ? "Admin Added" : "User Added") : "Add New User"}
       </h2>
-      <form onSubmit={submit} className="space-y-4 px-3 py-4 sm:p-5">
-        <fieldset>
-          <legend className="label mb-1">Add as</legend>
-          <div className="grid grid-cols-2 gap-3">
-            {[false, true].map((admin) => (
-              <label key={String(admin)} className={choice(asAdmin === admin)}>
-                <input
-                  type="radio"
-                  name="role"
-                  className="sr-only"
-                  checked={asAdmin === admin}
-                  onChange={() => setAsAdmin(admin)}
-                />
-                {admin ? "Admin" : "User"}
-              </label>
-            ))}
-          </div>
-          {asAdmin && (
-            <p className="mt-2 text-sm leading-relaxed">
-              Admins can see every Story and users&rsquo; files, and can add or remove people. They
-              share the Admin Folder, and their own MemoryBank is private to them.
+      {added ? (
+        <div className="space-y-4 px-3 py-4 sm:p-5">
+          <p role="status" className="text-center leading-relaxed [overflow-wrap:anywhere]">
+            {added.summary}
+          </p>
+          {added.inviteError ? (
+            <div className="space-y-2">
+              <p role="alert" className="text-sm text-danger">
+                The invite email did not send: {added.inviteError}
+              </p>
+              <InviteButton email={added.email} className={`${primaryButton} bg-cream!`} />
+            </div>
+          ) : (
+            <p className="text-center leading-relaxed [overflow-wrap:anywhere]">
+              The invite email was sent to <strong>{added.email}</strong>.
             </p>
           )}
-        </fieldset>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="label block">
-            First name
+          <div>
+            <label htmlFor="sign-in-link" className="label mb-1 block">
+              Link to share with them
+            </label>
             <input
-              className={`${field} mt-1 font-normal not-italic`}
-              value={form.firstName}
-              onChange={(e) => setForm({ ...form, firstName: e.target.value })}
-              autoComplete="off"
-              maxLength={50}
-              required
+              id="sign-in-link"
+              ref={link}
+              readOnly
+              value={added.url}
+              onFocus={(e) => e.target.select()}
+              className={field}
             />
-          </label>
-          <label className="label block">
-            Last name
-            <input
-              className={`${field} mt-1 font-normal not-italic`}
-              value={form.lastName}
-              onChange={(e) => setForm({ ...form, lastName: e.target.value })}
-              autoComplete="off"
-              maxLength={50}
-              required
-            />
-          </label>
+            <p className="mt-2 text-sm leading-relaxed [overflow-wrap:anywhere]">
+              It opens the sign-in page. They sign in with {added.email} to reach their MemoryBank.
+            </p>
+          </div>
+          <button type="button" autoFocus onClick={() => copy(added.url)} className={primaryButton}>
+            {copied ? "Link copied ✓" : "Copy link"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setAdded(null)}
+            className={`${primaryButton} bg-cream!`}
+          >
+            Add another
+          </button>
         </div>
-        <label className="label block">
-          Sign-in email
-          <input
-            type="email"
-            className={`${field} mt-1 font-normal not-italic`}
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-            placeholder="name@example.com"
-            autoComplete="off"
-            required
-          />
-        </label>
-        <label className="label block">
-          Story
-          <select
-            className={`${field} mt-1 font-normal not-italic`}
-            value={form.storyId}
-            onChange={(e) => setForm({ ...form, storyId: e.target.value })}
-          >
-            <option value="">
-              {asAdmin ? "Admin Folder" : "A new MemoryBank for them"}
-            </option>
-            {stories.filter((s) => !s.adminProject).map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
+      ) : (
+        <form onSubmit={submit} className="space-y-4 px-3 py-4 sm:p-5">
+          <fieldset>
+            <legend className="label mb-1">Add as</legend>
+            <div className="grid grid-cols-2 gap-3">
+              {[false, true].map((admin) => (
+                <label key={String(admin)} className={choice(asAdmin === admin)}>
+                  <input
+                    type="radio"
+                    name="role"
+                    className="sr-only"
+                    checked={asAdmin === admin}
+                    onChange={() => setAsAdmin(admin)}
+                  />
+                  {admin ? "Admin" : "User"}
+                </label>
+              ))}
+            </div>
+            {asAdmin && (
+              <p className="mt-2 text-sm leading-relaxed">
+                Admins can see every Story and users&rsquo; files, and can add or remove people. They
+                share the Admin Folder, and their own MemoryBank is private to them.
+              </p>
+            )}
+          </fieldset>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="label block">
+              First name
+              <input
+                className={`${field} mt-1 font-normal not-italic`}
+                value={form.firstName}
+                onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                autoComplete="off"
+                maxLength={50}
+                required
+              />
+            </label>
+            <label className="label block">
+              Last name
+              <input
+                className={`${field} mt-1 font-normal not-italic`}
+                value={form.lastName}
+                onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+                autoComplete="off"
+                maxLength={50}
+                required
+              />
+            </label>
+          </div>
+          <label className="label block">
+            Sign-in email
+            <input
+              type="email"
+              className={`${field} mt-1 font-normal not-italic`}
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              placeholder="name@example.com"
+              autoComplete="off"
+              required
+            />
+          </label>
+          <label className="label block">
+            Story
+            <select
+              className={`${field} mt-1 font-normal not-italic`}
+              value={form.storyId}
+              onChange={(e) => setForm({ ...form, storyId: e.target.value })}
+            >
+              <option value="">
+                {asAdmin ? "Admin Folder" : "A new MemoryBank for them"}
               </option>
-            ))}
-          </select>
-        </label>
-        {msg && (
-          <p
-            role={msg.ok ? "status" : "alert"}
-            className={`border-2 px-3 py-2 text-sm [overflow-wrap:anywhere] ${
-              msg.ok ? "border-orange" : "border-danger text-danger"
-            }`}
-          >
-            {msg.text}
-          </p>
-        )}
-        {unsent && (
-          <InviteButton key={unsent} email={unsent} className={`${primaryButton} bg-cream!`} />
-        )}
-        <button type="submit" disabled={saving} className={primaryButton}>
-          {saving ? "Adding and inviting…" : "Add and Invite New User"}
-        </button>
-      </form>
+              {stories.filter((s) => !s.adminProject).map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {error && (
+            <p
+              role="alert"
+              className="border-2 border-danger px-3 py-2 text-sm text-danger [overflow-wrap:anywhere]"
+            >
+              {error}
+            </p>
+          )}
+          <button type="submit" disabled={saving} className={primaryButton}>
+            {saving ? "Adding and inviting…" : "Add and Invite New User"}
+          </button>
+        </form>
+      )}
       <div className="pb-3 text-center">
         <button
           type="button"
           onClick={() => dialog.current?.close()}
           className={`label min-h-11 px-3 text-sm hover:underline ${focusRing}`}
         >
-          Close
+          {added ? "Done" : "Close"}
         </button>
       </div>
     </dialog>

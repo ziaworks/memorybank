@@ -24,3 +24,6 @@ export function previewKind(mimeType: string): "image" | "video" | null {
   if (/^image\/(jpeg|png|gif|webp|bmp|heic|heif|tiff)$/.test(mimeType)) return "image";
   return mimeType.startsWith("video/") ? "video" : null;
 }
+
+/** The most one .zip download holds, so it can finish in the time a server is given. */
+export const ZIP_LIMIT_BYTES = 2 * 1024 ** 3;
