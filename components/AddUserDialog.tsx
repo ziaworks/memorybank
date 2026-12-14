@@ -30,8 +30,8 @@ export default function AddUserDialog({
   const [asAdmin, setAsAdmin] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  // Whoever was just added, so they can be sent an invitation.
-  const [added, setAdded] = useState<string | null>(null);
+  // Someone added whose invitation didn't go out, so it can be sent again.
+  const [unsent, setUnsent] = useState<string | null>(null);
 
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -40,7 +40,7 @@ export default function AddUserDialog({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
-    setAdded(null);
+    setUnsent(null);
     setSaving(true);
     try {
       // "User" sends no role, so adding an existing admin to a Story keeps them an admin.
@@ -51,13 +51,22 @@ export default function AddUserDialog({
         ...(asAdmin ? { role: "admin" } : {}),
       });
       const name = `${form.firstName} ${form.lastName}`.trim();
+      const email = form.email.trim().toLowerCase();
+      let invited: string;
+      try {
+        await postJson("/api/admin/invite", { email });
+        invited = `Invite sent to ${email}.`;
+      } catch (err) {
+        invited = `The invite did not send: ${messageOf(err)}`;
+        setUnsent(email);
+      }
       const summary = [
         asAdmin ? `${name} is now an admin.` : "",
         r.storyName ? `${name} was added to ${r.storyName}.` : "",
         r.sheetWarning ?? "",
+        invited,
       ];
       setMsg({ ok: true, text: summary.filter(Boolean).join(" ") });
-      setAdded(form.email.trim().toLowerCase());
       setForm({ firstName: "", lastName: "", email: "", storyId: form.storyId });
       router.refresh();
     } catch (err) {
@@ -169,9 +178,11 @@ export default function AddUserDialog({
             {msg.text}
           </p>
         )}
-        {added && <InviteButton key={added} email={added} className={`${primaryButton} bg-cream!`} />}
+        {unsent && (
+          <InviteButton key={unsent} email={unsent} className={`${primaryButton} bg-cream!`} />
+        )}
         <button type="submit" disabled={saving} className={primaryButton}>
-          {saving ? "Adding…" : asAdmin ? "Add admin" : "Add user"}
+          {saving ? "Adding and inviting…" : "Add and Invite New User"}
         </button>
       </form>
       <div className="pb-3 text-center">

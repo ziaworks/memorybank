@@ -1,11 +1,13 @@
 import { redirect } from "next/navigation";
 import AdminBar from "@/components/AdminBar";
+import AdminUploads from "@/components/AdminUploads";
 import FileBrowser from "@/components/FileBrowser";
 import PageShell from "@/components/PageShell";
 import PersonActions from "@/components/PersonActions";
 import { addedAdmins, builtInAdmins, canSeeFiles, requireAdminPage } from "@/lib/admin";
 import {
   findPersonFolder,
+  listAdminUploads,
   listStories,
   listUserFiles,
   nextRootFolderName,
@@ -28,9 +30,10 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
   const fullName = `${person.firstName} ${person.lastName}`.trim();
   // If that can't be checked, nothing is shown.
   const open = await canSeeFiles(me, email).catch(() => false);
-  const [stories, files, row] = await Promise.all([
+  const [stories, files, uploads, row] = await Promise.all([
     listStories(),
     open ? listUserFiles(folderId) : null,
+    open ? listAdminUploads(folderId) : null,
     findUserRow(email).catch((err) => {
       console.error("[admin/person] could not read the user database", err);
       return null;
@@ -86,6 +89,15 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
             )}
           </div>
         </section>
+
+        {/* Admins fill their own from their own page. */}
+        {uploads && !isAdmin && (
+          <AdminUploads
+            folderId={folderId}
+            filesUrl={`/api/admin/people/${folderId}/files`}
+            files={uploads}
+          />
+        )}
 
         <section className="panel mx-auto max-w-xl" aria-labelledby="manage-heading">
           <h2 id="manage-heading" className="panel-head font-medium">

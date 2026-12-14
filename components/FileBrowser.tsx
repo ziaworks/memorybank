@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import Pagination from "@/components/Pagination";
+import Previewer, { previewOf } from "@/components/Previewer";
 import { focusRing } from "@/components/ui";
 import { canDownload, formatBytes } from "@/lib/format";
 
@@ -45,6 +46,7 @@ function Picture({ file, src }: { file: FileRow; src: string }) {
  */
 export default function FileBrowser({ filesUrl, files }: { filesUrl: string; files: FileRow[] }) {
   const [page, setPage] = useState(1);
+  const [previewing, setPreviewing] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
   const totalPages = Math.max(1, Math.ceil(files.length / PAGE_SIZE));
   const current = Math.min(page, totalPages);
@@ -59,10 +61,28 @@ export default function FileBrowser({ filesUrl, files }: { filesUrl: string; fil
         {files.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE).map((f) => {
           const url = `${filesUrl}/${f.id}`;
           const openable = canDownload(f.mimeType);
+          const preview = previewOf(f, url);
           const picture = <Picture file={f} src={`${url}/thumbnail`} />;
           return (
             <li key={f.id} className="flex min-w-0 flex-col border-2 border-orange">
-              {openable ? (
+              {preview ? (
+                <button
+                  type="button"
+                  onClick={() => setPreviewing(f.id)}
+                  aria-label={`Preview ${f.name}`}
+                  className={`relative block w-full cursor-zoom-in hover:opacity-85 ${focusRing}`}
+                >
+                  {picture}
+                  {preview.kind === "video" && (
+                    <span
+                      aria-hidden
+                      className="absolute inset-0 m-auto flex h-12 w-12 items-center justify-center rounded-full bg-ink/60 text-cream"
+                    >
+                      ▶
+                    </span>
+                  )}
+                </button>
+              ) : openable ? (
                 <a
                   href={url}
                   target="_blank"
@@ -96,6 +116,11 @@ export default function FileBrowser({ filesUrl, files }: { filesUrl: string; fil
           );
         })}
       </ul>
+      <Previewer
+        items={files.flatMap((f) => previewOf(f, `${filesUrl}/${f.id}`) ?? [])}
+        openId={previewing}
+        onChange={setPreviewing}
+      />
       <Pagination
         current={current}
         total={totalPages}

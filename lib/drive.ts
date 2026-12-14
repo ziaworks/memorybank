@@ -715,6 +715,109 @@ export async function addRootFolder(person: Assignment, typed = ""): Promise<Sto
 }
 
 /* ------------------------------------------------------------------ */
+/* Admin uploads: what an admin adds to someone's MemoryBank is kept   */
+/* in an "Admin Uploads" folder inside it, made the first time.        */
+/* ------------------------------------------------------------------ */
+
+export const ADMIN_UPLOADS_NAME = "Admin Uploads";
+const ADMIN_UPLOADS_KIND = "admin-uploads";
+
+const isAdminUploads = (name: string, props: Record<string, string>) =>
+  props.kind === ADMIN_UPLOADS_KIND || sameName(name, ADMIN_UPLOADS_NAME);
+
+// Folders made here, since Drive can take a few seconds to list a new one.
+const madeUploads = new Map<string, string>();
+const uploadLookups = new Map<string, Promise<string>>();
+
+/** The "Admin Uploads" folders inside a MemoryBank. There is normally at most one. */
+async function adminUploadFolders(folderId: string): Promise<string[]> {
+  const found = (await foldersIn(folderId))
+    .filter((f) => isAdminUploads(f.name, f.props))
+    .map((f) => f.id);
+  const made = madeUploads.get(folderId);
+  if (!made || found.includes(made)) return found;
+  // Not listed: either too new, or since removed or moved in Drive.
+  try {
+    const { data } = await driveClient().files.get({
+      fileId: made,
+      fields: "trashed,parents",
+      supportsAllDrives: true,
+    });
+    if (!data.trashed && data.parents?.includes(folderId)) return [...found, made];
+  } catch (err) {
+    if ((err as { code?: number | string }).code != 404) throw err;
+  }
+  madeUploads.delete(folderId);
+  return found;
+}
+
+/** Where an admin's upload to this MemoryBank goes. */
+export function ensureAdminUploads(folderId: string): Promise<string> {
+  // One lookup at a time, so files sent together can't each make the folder.
+  let lookup = uploadLookups.get(folderId);
+  if (!lookup) {
+    lookup = (async () => {
+      const [existing] = await adminUploadFolders(folderId);
+      if (existing) return existing;
+      const id = await createFolder(ADMIN_UPLOADS_NAME, folderId, { kind: ADMIN_UPLOADS_KIND });
+      madeUploads.set(folderId, id);
+      return id;
+    })().finally(() => uploadLookups.delete(folderId));
+    uploadLookups.set(folderId, lookup);
+  }
+  return lookup;
+}
+
+/** What admins have added to a MemoryBank. */
+export async function listAdminUploads(folderId: string): Promise<DriveFileInfo[]> {
+  const folders = await adminUploadFolders(folderId);
+  return (await Promise.all(folders.map(listUserFiles))).flat();
+}
+
+/* ------------------------------------------------------------------ */
+/* MemoryBank folders that are not one signed-up person's: the top     */
+/* folders on the home page, and ownerless folders inside them.        */
+/* ------------------------------------------------------------------ */
+
+/** `parent` is the top folder it sits in, or null if it is one. */
+export type Bank = { id: string; name: string; parent: Story | null };
+
+/**
+ * A folder any admin may open and add to. Never the Admin Folder or anything in
+ * it, and never a folder that has an owner: those are reached through them.
+ */
+export async function findBank(id: string): Promise<Bank | null> {
+  if (!/^[\w-]+$/.test(id)) return null;
+  const stories = (await listStories()).filter((s) => !s.adminProject);
+  const story = stories.find((s) => s.id === id);
+  if (story) return { id, name: story.name, parent: null };
+  try {
+    const { data } = await driveClient().files.get({
+      fileId: id,
+      fields: "name,mimeType,parents,trashed,appProperties",
+      supportsAllDrives: true,
+    });
+    const name = data.name ?? "Untitled";
+    const props = data.appProperties ?? {};
+    const parent = stories.find((s) => data.parents?.includes(s.id));
+    if (!parent || data.trashed || data.mimeType !== FOLDER_MIME) return null;
+    if (props.ownerEmail || isAdminUploads(name, props)) return null;
+    return { id, name, parent };
+  } catch (err) {
+    if ((err as { code?: number | string }).code == 404) return null;
+    throw err;
+  }
+}
+
+/** The ownerless folders inside a top folder, such as a former user's. */
+export async function listBankFolders(storyId: string): Promise<{ id: string; name: string }[]> {
+  return (await foldersIn(storyId))
+    .filter((f) => !f.props.ownerEmail && !isAdminUploads(f.name, f.props))
+    .map(({ id, name }) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+}
+
+/* ------------------------------------------------------------------ */
 /* Files                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -777,12 +880,28 @@ async function findFileInFolder(folderId: string, fileId: string) {
   }
 }
 
+/** `findFileInFolder`, also looking in the folder's "Admin Uploads" when asked to. */
+async function findFileInBank(folderId: string, fileId: string, withAdminUploads: boolean) {
+  const direct = await findFileInFolder(folderId, fileId);
+  if (direct || !withAdminUploads) return direct;
+  for (const id of await adminUploadFolders(folderId)) {
+    const file = await findFileInFolder(id, fileId);
+    if (file) return file;
+  }
+  return null;
+}
+
 /**
  * The bytes of one file in the folder, to view or download. Google's own
  * documents have no file of their own, so they come out as PDFs.
  */
-export async function fetchFileContent(folderId: string, fileId: string, range: string | null) {
-  const file = await findFileInFolder(folderId, fileId);
+export async function fetchFileContent(
+  folderId: string,
+  fileId: string,
+  range: string | null,
+  { withAdminUploads = false } = {},
+) {
+  const file = await findFileInBank(folderId, fileId, withAdminUploads);
   return file ? readFile(file, range) : null;
 }
 
@@ -839,10 +958,15 @@ export async function trashUserFile(folderId: string, fileId: string): Promise<b
 }
 
 /** Drive's preview image for one of the user's files, or null if there is none. */
-export async function fetchThumbnail(folderId: string, fileId: string) {
-  const file = await findFileInFolder(folderId, fileId);
+export async function fetchThumbnail(
+  folderId: string,
+  fileId: string,
+  { withAdminUploads = false, large = false } = {},
+) {
+  const file = await findFileInBank(folderId, fileId, withAdminUploads);
   if (!file?.thumbnailLink) return null;
-  const url = new URL(file.thumbnailLink);
+  // Drive's links end in the size wanted; the large one stands in for a preview.
+  const url = new URL(large ? file.thumbnailLink.replace(/=s\d+$/, "=s1600") : file.thumbnailLink);
   // The request carries the owner's token, so it only ever goes to Google.
   if (url.protocol !== "https:" || !/\.(googleusercontent|google)\.com$/.test(url.hostname)) {
     return null;

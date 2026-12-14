@@ -10,7 +10,7 @@ import type { Friend } from "@/lib/friends";
 
 const action = `label flex min-h-10 items-center text-sm underline underline-offset-4 disabled:no-underline ${focusRing}`;
 
-/** The invitation link under the uploader, and the people already invited. */
+/** The invitation button under the uploader, and the people already invited. */
 export default function FriendsAndFamily({
   ownerName,
   friends,
@@ -30,13 +30,17 @@ export default function FriendsAndFamily({
 
   return (
     <div className="space-y-4">
-      <button
-        type="button"
-        onClick={() => setInviting(true)}
-        className={`label block min-h-11 w-full text-balance px-2 py-1 text-center text-lg underline underline-offset-4 ${focusRing}`}
-      >
-        Click here to invite your Friends &amp; Family to share your memories!
-      </button>
+      {/* Its text is sized from this box, so it stays on one line on any screen. */}
+      <div className="@container">
+        <button
+          type="button"
+          onClick={() => setInviting(true)}
+          style={{ fontSize: "min(1.2rem, 3.5cqi)" }}
+          className={`flex min-h-14 w-full items-center justify-center whitespace-nowrap border-2 border-brown bg-orange-deep px-1 font-bold text-ink transition hover:bg-orange ${focusRing}`}
+        >
+          Invite your Friends and Family to your MemoryBank!
+        </button>
+      </div>
 
       {list && list.length > 0 && (
         <section className="panel" aria-labelledby="friends-heading">

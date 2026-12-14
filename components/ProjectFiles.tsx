@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useRef, useState, useTransition } from "react";
 import { DropboxLogo, GoogleDriveLogo } from "@/components/BrandLogos";
 import Pagination from "@/components/Pagination";
+import Previewer, { previewOf } from "@/components/Previewer";
 import UploadList from "@/components/UploadList";
 import { field, focusRing, messageOf, postJson, smallButton } from "@/components/ui";
 import type { FolderEntry, SharedFolder } from "@/lib/drive";
@@ -54,6 +55,7 @@ export default function ProjectFiles({
   const [newName, setNewName] = useState<string | null>(null); // null: not naming a folder
   const [creating, setCreating] = useState(false);
   const [page, setPage] = useState(1);
+  const [previewing, setPreviewing] = useState<string | null>(null);
 
   const onJobDone = useCallback(() => router.refresh(), [router]);
   const { jobs, addFiles, addDriveFiles, addDropboxFiles, cancel, retry } = useUploader(
@@ -97,6 +99,9 @@ export default function ProjectFiles({
     }
   }
 
+  const previews = entries.flatMap(
+    (e) => (!e.isFolder && previewOf(e, `/api/admin/folders/${folderId}/files/${e.id}`)) || [],
+  );
   const importButton = `${smallButton} flex w-12 items-center justify-center`;
 
   return (
@@ -255,6 +260,14 @@ export default function ProjectFiles({
                     <Link href={`/admin/folders/${entry.id}`} className={`${name} font-bold hover:underline`}>
                       {entry.name}
                     </Link>
+                  ) : previews.some((p) => p.id === entry.id) ? (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewing(entry.id)}
+                      className={`${name} w-full cursor-zoom-in text-left hover:underline`}
+                    >
+                      {entry.name}
+                    </button>
                   ) : openable ? (
                     <a href={url} target="_blank" rel="noopener" className={`${name} hover:underline`}>
                       {entry.name}
@@ -286,6 +299,7 @@ export default function ProjectFiles({
           })}
         </ul>
       )}
+      <Previewer items={previews} openId={previewing} onChange={setPreviewing} />
       <Pagination current={current} total={totalPages} label="File pages" onChange={setPage} />
     </section>
   );

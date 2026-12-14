@@ -133,7 +133,7 @@ export default async function AdminHome() {
       <header className="mt-2 text-center">
         <Headline size="page" />
         <p className="mt-2 text-balance text-base leading-relaxed sm:text-lg">
-          Choose a Person to see their MemoryBank
+          Choose a Person or a MemoryBank to open it
         </p>
       </header>
 
@@ -156,23 +156,32 @@ export default async function AdminHome() {
                 const inside = shown.filter((s) => nested.get(s.id)?.in === story.id);
                 return (
                   <section key={story.id} className="panel">
-                    <h2 className="panel-head font-medium [overflow-wrap:anywhere]">
-                      {story.name}
+                    <h2 className="panel-head p-0! font-medium [overflow-wrap:anywhere]">
+                      <Link
+                        href={`/admin/banks/${story.id}`}
+                        className="block min-h-12 px-4 py-3 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
+                      >
+                        {story.name} <span aria-hidden>›</span>
+                      </Link>
                     </h2>
                     {members.length === 0 && inside.length === 0 ? (
-                      <p className="px-4 py-4 text-center text-ink/70">No users yet.</p>
+                      <ul>
+                        <Row
+                          href={`/admin/banks/${story.id}`}
+                          title="Open MemoryBank"
+                          detail="No one has signed up to it yet"
+                        />
+                      </ul>
                     ) : (
                       <ul className="divide-y-2 divide-orange/40">
                         {members.map(personRow)}
                         {inside.map((folder) => {
                           const there = people.filter((p) => p.storyId === folder.id);
-                          const { owner } = nested.get(folder.id)!;
                           return (
-                            // Opens its person's page, where they can be moved into it.
                             <Row
                               key={folder.id}
                               folder
-                              href={`/admin/people/${owner.folderId}`}
+                              href={`/admin/banks/${folder.id}`}
                               title={folder.name}
                               detail={there.length ? "Folder" : "Empty folder"}
                             >

@@ -58,8 +58,9 @@ export async function POST(req: Request) {
       name?: string;
       link?: string;
       adminFolderId?: string;
+      bankFolderId?: string;
     };
-    const target = await getUploadTarget(body.adminFolderId);
+    const target = await getUploadTarget(body);
     if (!target.ok) return NextResponse.json({ error: target.error }, { status: target.status });
 
     const { name, link } = body;

@@ -1,7 +1,14 @@
 import "server-only";
 import { auth } from "@/auth";
-import { requireAdmin } from "@/lib/admin";
-import { findSharedFolder, findUserFolder } from "@/lib/drive";
+import { canSeeFiles, requireAdmin } from "@/lib/admin";
+import {
+  ADMIN_UPLOADS_NAME,
+  ensureAdminUploads,
+  findBank,
+  findPersonFolder,
+  findSharedFolder,
+  findUserFolder,
+} from "@/lib/drive";
 import { hasSigned } from "@/lib/signup";
 
 export type UserContext =
@@ -30,10 +37,30 @@ export type UploadTarget =
   | { ok: false; status: number; error: string };
 
 /**
- * Where an upload goes: the signed-in person's own MemoryBank or, when
- * `adminFolderId` is given by an admin, that folder in the shared workspace.
+ * Where an upload goes: the signed-in person's own MemoryBank or, for an admin,
+ * `adminFolderId` (a folder in the shared workspace) or `bankFolderId` (someone
+ * else's MemoryBank, where it lands in "Admin Uploads").
  */
-export async function getUploadTarget(adminFolderId?: string): Promise<UploadTarget> {
+export async function getUploadTarget({
+  adminFolderId,
+  bankFolderId,
+}: {
+  adminFolderId?: string;
+  bankFolderId?: string;
+} = {}): Promise<UploadTarget> {
+  if (bankFolderId !== undefined) {
+    const admin = await requireAdmin();
+    if (!admin) return { ok: false, status: 403, error: "Not allowed" };
+    const id = String(bankFolderId);
+    const person = await findPersonFolder(id);
+    // Another admin's MemoryBank is private, and your own is filled from your own page.
+    const open = person
+      ? person.email.toLowerCase() !== admin && (await canSeeFiles(admin, person.email))
+      : Boolean(await findBank(id));
+    if (!open) return { ok: false, status: 404, error: "That MemoryBank was not found" };
+    const uploads = await ensureAdminUploads(id);
+    return { ok: true, folder: { id: uploads, name: ADMIN_UPLOADS_NAME } };
+  }
   if (adminFolderId !== undefined) {
     if (!(await requireAdmin())) return { ok: false, status: 403, error: "Not allowed" };
     const folder = await findSharedFolder(String(adminFolderId));

@@ -18,3 +18,9 @@ export function canDownload(mimeType: string): boolean {
     /\.(document|spreadsheet|presentation|drawing)$/.test(mimeType)
   );
 }
+
+/** What the previewer can show on the page, or null for anything else. */
+export function previewKind(mimeType: string): "image" | "video" | null {
+  if (/^image\/(jpeg|png|gif|webp|bmp|heic|heif|tiff)$/.test(mimeType)) return "image";
+  return mimeType.startsWith("video/") ? "video" : null;
+}

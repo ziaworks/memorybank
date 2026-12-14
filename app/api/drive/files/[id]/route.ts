@@ -5,17 +5,19 @@ import { getUserContext } from "@/lib/session";
 
 export const maxDuration = 300;
 
-/** Downloads one of the signed-in person's own files. */
+/** One of the signed-in person's own files, to save or (?view=1) look at. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const ctx = await getUserContext();
     if (ctx.status === "signed_out") return new Response("Not signed in", { status: 401 });
     if (ctx.status !== "ok") return new Response("Not allowed", { status: 403 });
     const { id } = await params;
-    // Only a file that sits in their own folder comes back.
-    const file = await fetchFileContent(ctx.folder.id, id, req.headers.get("range"));
+    // Only a file from their own MemoryBank comes back.
+    const file = await fetchFileContent(ctx.folder.id, id, req.headers.get("range"), {
+      withAdminUploads: true,
+    });
     if (!file) return new Response("That file can't be downloaded.", { status: 404 });
-    return fileResponse(file, true);
+    return fileResponse(file, !new URL(req.url).searchParams.has("view"));
   } catch (err) {
     console.error("[drive/files download]", err);
     return new Response("Could not download that file.", { status: 500 });

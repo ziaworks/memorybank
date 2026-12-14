@@ -19,7 +19,9 @@ export async function GET(
       return new Response("This MemoryBank is private.", { status: 403 });
     }
     // Range requests let videos start playing and skip around.
-    const file = await fetchFileContent(folderId, fileId, req.headers.get("range"));
+    const file = await fetchFileContent(folderId, fileId, req.headers.get("range"), {
+      withAdminUploads: true,
+    });
     if (!file) return new Response("That file can't be opened here.", { status: 404 });
 
     return fileResponse(file, new URL(req.url).searchParams.has("download"));

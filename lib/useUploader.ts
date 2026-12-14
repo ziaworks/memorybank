@@ -30,7 +30,11 @@ const CONCURRENCY = 3;
 // How long a finished file stays on the list.
 const CLEAR_AFTER_MS = 2000;
 
-export function useUploader(onJobDone?: () => void, adminFolderId?: string) {
+export function useUploader(
+  onJobDone?: () => void,
+  adminFolderId?: string,
+  bankFolderId?: string,
+) {
   const [jobs, setJobs] = useState<JobView[]>([]);
   const internals = useRef(new Map<string, JobInternal>());
   const queue = useRef<string[]>([]);
@@ -105,11 +109,11 @@ export function useUploader(onJobDone?: () => void, adminFolderId?: string) {
         enqueue(
           { name: file.name, size: file.size, source: "device" },
           (setProgress, signal) =>
-            uploadBlob(file, file.name, setProgress, signal, adminFolderId),
+            uploadBlob(file, file.name, setProgress, signal, { adminFolderId, bankFolderId }),
         );
       }
     },
-    [enqueue, adminFolderId],
+    [enqueue, adminFolderId, bankFolderId],
   );
 
   const addDriveFiles = useCallback(
@@ -121,12 +125,12 @@ export function useUploader(onJobDone?: () => void, adminFolderId?: string) {
             setProgress(null); // fetching from Google Drive
             const { blob, name } = await downloadDriveFile(f, signal);
             setProgress(0);
-            await uploadBlob(blob, name, setProgress, signal, adminFolderId);
+            await uploadBlob(blob, name, setProgress, signal, { adminFolderId, bankFolderId });
           },
         );
       }
     },
-    [enqueue, adminFolderId],
+    [enqueue, adminFolderId, bankFolderId],
   );
 
   const addDropboxFiles = useCallback(
@@ -136,12 +140,12 @@ export function useUploader(onJobDone?: () => void, adminFolderId?: string) {
           { name: f.name, size: f.bytes, source: "dropbox" },
           async (setProgress, signal) => {
             setProgress(null); // server-side copy: no byte progress available
-            await importFromDropbox(f.name, f.link, signal, adminFolderId);
+            await importFromDropbox(f.name, f.link, signal, { adminFolderId, bankFolderId });
           },
         );
       }
     },
-    [enqueue, adminFolderId],
+    [enqueue, adminFolderId, bankFolderId],
   );
 
   const cancel = useCallback(

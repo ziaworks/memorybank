@@ -11,10 +11,9 @@ export async function POST(req: Request) {
       mimeType?: string;
       size?: number;
       adminFolderId?: string;
+      bankFolderId?: string;
     };
-    const target = await getUploadTarget(body.adminFolderId);
-    if (!target.ok) return NextResponse.json({ error: target.error }, { status: target.status });
-
+    // Checked first: a target may make a folder, which a bad file shouldn't.
     const name = (body.name ?? "").replace(/[\\/]/g, "_").trim().slice(0, 255);
     const size = Number(body.size);
     if (!name || !Number.isFinite(size) || size <= 0 || size > MAX_BYTES) {
@@ -23,6 +22,9 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
+
+    const target = await getUploadTarget(body);
+    if (!target.ok) return NextResponse.json({ error: target.error }, { status: target.status });
 
     const origin = req.headers.get("origin") ?? new URL(req.url).origin;
     const uploadUrl = await createUploadSession({

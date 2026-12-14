@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Pagination from "@/components/Pagination";
+import Previewer, { previewOf } from "@/components/Previewer";
 import { focusRing, smallButton } from "@/components/ui";
 import { canDownload, formatBytes } from "@/lib/format";
 
@@ -14,6 +15,57 @@ type FileRow = {
   size: number | null;
   hasThumbnail: boolean;
 };
+
+const previewFor = (f: FileRow) => {
+  const url = `/api/drive/files/${f.id}`;
+  return previewOf(f, url, `${url}?view=1`, url);
+};
+
+/** Picture and name over size. A photo or video opens when either is clicked. */
+function Named({ file, onPreview }: { file: FileRow; onPreview: (id: string) => void }) {
+  const inside = (
+    <>
+      <Thumbnail file={file} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium" title={file.name}>
+          {file.name}
+        </span>
+        <span className="block text-xs text-ink/70">{formatBytes(file.size)}</span>
+      </span>
+    </>
+  );
+  const row = "flex min-w-0 flex-1 items-center gap-3 text-left";
+  return previewFor(file) ? (
+    <button
+      type="button"
+      onClick={() => onPreview(file.id)}
+      aria-label={`Preview ${file.name}`}
+      className={`${row} cursor-zoom-in hover:opacity-85 ${focusRing}`}
+    >
+      {inside}
+    </button>
+  ) : (
+    <span className={row}>{inside}</span>
+  );
+}
+
+function DownloadLink({ file }: { file: FileRow }) {
+  if (!canDownload(file.mimeType)) return null;
+  return (
+    <a
+      href={`/api/drive/files/${file.id}`}
+      aria-label={`Download ${file.name}`}
+      title="Download"
+      className={`flex h-10 min-w-10 shrink-0 items-center justify-center font-bold text-orange-ink hover:bg-tint sm:px-2 ${focusRing}`}
+    >
+      {/* An arrow on a phone, so the file name has room; the word when there is space. */}
+      <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 sm:hidden" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />
+      </svg>
+      <span className="hidden sm:inline">Download</span>
+    </a>
+  );
+}
 
 /** The picture Drive made of the file, or its extension when there is none. */
 function Thumbnail({ file }: { file: FileRow }) {
@@ -53,6 +105,10 @@ export default function RecentFiles({
   hasUploads: boolean;
 }) {
   const [files, setFiles] = useState<FileRow[] | null>(null);
+  // What admins have added: theirs to see and download, not to delete.
+  const [adminFiles, setAdminFiles] = useState<FileRow[]>([]);
+  const [adminPage, setAdminPage] = useState(1);
+  const [previewing, setPreviewing] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [page, setPage] = useState(1);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
@@ -66,9 +122,10 @@ export default function RecentFiles({
       try {
         const res = await fetch("/api/drive/list", { cache: "no-store" });
         if (!res.ok) throw new Error(String(res.status));
-        const data = (await res.json()) as { files: FileRow[] };
+        const data = (await res.json()) as { files: FileRow[]; adminUploads: FileRow[] };
         if (!cancelled) {
           setFiles(data.files);
+          setAdminFiles(data.adminUploads);
           setFailed(false);
         }
       } catch {
@@ -84,6 +141,9 @@ export default function RecentFiles({
   // Deleting the last file on the last page must not leave an empty page.
   const current = Math.min(page, totalPages);
   const shown = files?.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE) ?? [];
+
+  const adminPages = Math.max(1, Math.ceil(adminFiles.length / PAGE_SIZE));
+  const adminCurrent = Math.min(adminPage, adminPages);
 
   function goTo(next: number) {
     setPage(next);
@@ -121,7 +181,9 @@ export default function RecentFiles({
         <p className="text-sm leading-relaxed">
           {hasUploads
             ? "Your uploads will appear here once they finish."
-            : "Nothing here yet. Everything you add will appear in your MemoryBank."}
+            : adminFiles.length > 0
+              ? "Everything you add will appear here."
+              : "Nothing here yet. Everything you add will appear in your MemoryBank."}
         </p>
       )}
       {deleteError && (
@@ -137,27 +199,8 @@ export default function RecentFiles({
               key={f.id}
               className={`flex items-center gap-3 px-3 py-2 text-sm ${confirmingId === f.id ? "flex-wrap" : ""}`}
             >
-              <Thumbnail file={f} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium" title={f.name}>
-                  {f.name}
-                </span>
-                <span className="block text-xs text-ink/70">{formatBytes(f.size)}</span>
-              </span>
-              {confirmingId !== f.id && canDownload(f.mimeType) && (
-                <a
-                  href={`/api/drive/files/${f.id}`}
-                  aria-label={`Download ${f.name}`}
-                  title="Download"
-                  className={`flex h-10 min-w-10 shrink-0 items-center justify-center font-bold text-orange-ink hover:bg-tint sm:px-2 ${focusRing}`}
-                >
-                  {/* An arrow on a phone, so the file name has room; the word when there is space. */}
-                  <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 sm:hidden" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />
-                  </svg>
-                  <span className="hidden sm:inline">Download</span>
-                </a>
-              )}
+              <Named file={f} onPreview={setPreviewing} />
+              {confirmingId !== f.id && <DownloadLink file={f} />}
               {confirmingId === f.id ? (
                 <span className="flex w-full items-center justify-end gap-2 sm:w-auto">
                   <span className="text-xs font-bold text-danger">Delete this file?</span>
@@ -200,6 +243,32 @@ export default function RecentFiles({
         </ul>
       )}
       <Pagination current={current} total={totalPages} label="Saved files pages" onChange={goTo} />
+      {adminFiles.length > 0 && (
+        <div className="mt-6">
+          <h3 className="label mb-2">Admin Uploads ({adminFiles.length}):</h3>
+          <ul className="divide-y-2 divide-orange/40 border-2 border-orange">
+            {adminFiles
+              .slice((adminCurrent - 1) * PAGE_SIZE, adminCurrent * PAGE_SIZE)
+              .map((f) => (
+                <li key={f.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                  <Named file={f} onPreview={setPreviewing} />
+                  <DownloadLink file={f} />
+                </li>
+              ))}
+          </ul>
+          <Pagination
+            current={adminCurrent}
+            total={adminPages}
+            label="Admin upload pages"
+            onChange={setAdminPage}
+          />
+        </div>
+      )}
+      <Previewer
+        items={[...(files ?? []), ...adminFiles].flatMap((f) => previewFor(f) ?? [])}
+        openId={previewing}
+        onChange={setPreviewing}
+      />
     </section>
   );
 }
