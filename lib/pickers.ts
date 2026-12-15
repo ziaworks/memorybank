@@ -37,6 +37,42 @@ export const googleConfigured = Boolean(
 );
 export const dropboxConfigured = Boolean(process.env.NEXT_PUBLIC_DROPBOX_APP_KEY);
 
+/*
+ * A pop-up only opens if it is called straight from the click. Waiting for a
+ * script to download first gets it blocked, so the scripts are loaded in advance
+ * (preloadPickers) and a click that comes too early is asked to try again.
+ */
+
+const STILL_LOADING = "It is still getting ready. Click again in a moment.";
+let googleReady = false;
+let dropboxReady = false;
+
+function loadGoogle(): Promise<void> {
+  return Promise.all([
+    loadScript("https://apis.google.com/js/api.js"),
+    loadScript("https://accounts.google.com/gsi/client"),
+  ])
+    .then(() => new Promise<void>((resolve) => window.gapi.load("picker", () => resolve())))
+    .then(() => {
+      googleReady = true;
+    });
+}
+
+function loadDropbox(): Promise<void> {
+  return loadScript("https://www.dropbox.com/static/api/2/dropins.js", {
+    id: "dropboxjs",
+    "data-app-key": process.env.NEXT_PUBLIC_DROPBOX_APP_KEY ?? "",
+  }).then(() => {
+    dropboxReady = true;
+  });
+}
+
+/** Loads whatever is set up, quietly, so the first click works. */
+export function preloadPickers(): void {
+  if (googleConfigured) loadGoogle().catch(() => {});
+  if (dropboxConfigured) loadDropbox().catch(() => {});
+}
+
 /* ---------- Google Drive ---------- */
 
 export type PickedDriveFile = {
@@ -59,20 +95,29 @@ function getGoogleToken(): Promise<string> {
           ? resolve(resp.access_token)
           : reject(new Error(resp.error_description ?? "Google access was not granted")),
       error_callback: (err: any) =>
-        reject(new Error(err?.type === "popup_closed" ? "cancelled" : "Google sign-in failed")),
+        reject(
+          new Error(
+            err?.type === "popup_closed"
+              ? "cancelled"
+              : err?.type === "popup_failed_to_open"
+                ? "Your browser blocked the Google window. Allow pop-ups for this site and try again."
+                : "Google sign-in failed",
+          ),
+        ),
     });
     client.requestAccessToken();
   });
 }
 
-export async function pickFromGoogleDrive(): Promise<PickedDriveFile[]> {
-  await Promise.all([
-    loadScript("https://apis.google.com/js/api.js"),
-    loadScript("https://accounts.google.com/gsi/client"),
-  ]);
-  await new Promise<void>((resolve) => window.gapi.load("picker", () => resolve()));
-  const token = await getGoogleToken();
+export function pickFromGoogleDrive(): Promise<PickedDriveFile[]> {
+  if (!googleReady) {
+    return loadGoogle().then(() => Promise.reject(new Error(STILL_LOADING)));
+  }
+  // Nothing before this waits, so the sign-in window opens straight from the click.
+  return getGoogleToken().then(showGooglePicker);
+}
 
+function showGooglePicker(token: string): Promise<PickedDriveFile[]> {
   return new Promise((resolve) => {
     const g = window.google.picker;
     const view = new g.DocsView(g.ViewId.DOCS)
@@ -129,11 +174,10 @@ export async function downloadDriveFile(
 
 export type PickedDropboxFile = { name: string; link: string; bytes: number };
 
-export async function pickFromDropbox(): Promise<PickedDropboxFile[]> {
-  await loadScript("https://www.dropbox.com/static/api/2/dropins.js", {
-    id: "dropboxjs",
-    "data-app-key": process.env.NEXT_PUBLIC_DROPBOX_APP_KEY ?? "",
-  });
+export function pickFromDropbox(): Promise<PickedDropboxFile[]> {
+  if (!dropboxReady) {
+    return loadDropbox().then(() => Promise.reject(new Error(STILL_LOADING)));
+  }
   return new Promise((resolve) => {
     window.Dropbox.choose({
       linkType: "direct",

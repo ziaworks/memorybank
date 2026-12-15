@@ -5,19 +5,14 @@ import Dropzone from "@/components/Dropzone";
 import RecentFiles from "@/components/RecentFiles";
 import SourceButtons from "@/components/SourceButtons";
 import UploadList from "@/components/UploadList";
-import {
-  dropboxConfigured,
-  googleConfigured,
-  pickFromDropbox,
-  pickFromGoogleDrive,
-} from "@/lib/pickers";
+import { dropboxConfigured, googleConfigured } from "@/lib/pickers";
+import { usePickers } from "@/lib/usePickers";
 import { useUploader } from "@/lib/useUploader";
 
 /** The uploader for your own MemoryBank. `below` sits under the uploader. */
 export default function UploadPanel({ below }: { below?: React.ReactNode }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [busy, setBusy] = useState<"google" | "dropbox" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const onJobDone = useCallback(() => setRefreshKey((k) => k + 1), []);
@@ -25,23 +20,7 @@ export default function UploadPanel({ below }: { below?: React.ReactNode }) {
 
   const browse = () => inputRef.current?.click();
 
-  async function connect(kind: "google" | "dropbox") {
-    setNotice(null);
-    setBusy(kind);
-    try {
-      if (kind === "google") addDriveFiles(await pickFromGoogleDrive());
-      else addDropboxFiles(await pickFromDropbox());
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "";
-      if (msg !== "cancelled") {
-        setNotice(
-          `Could not connect to ${kind === "google" ? "Google Drive" : "Dropbox"}. ${msg}`.trim(),
-        );
-      }
-    } finally {
-      setBusy(null);
-    }
-  }
+  const { busy, connect } = usePickers({ addDriveFiles, addDropboxFiles, setNotice });
 
   return (
     // grid-cols-1 keeps long file names from widening the column past the screen. On wide

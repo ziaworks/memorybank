@@ -89,6 +89,15 @@ export default function UserList({ users, folders }: { users: UserEntry[]; folde
               <span className="block text-sm text-ink/70">
                 {u.story || "Not in a Story yet"}
               </span>
+              {/* An admin's name opens a page that also manages them, so say where it leads. */}
+              {u.role === "Admin" && u.folderId && (
+                <Link
+                  href={`/admin/people/${u.folderId}`}
+                  className={`label flex min-h-8 items-center text-sm underline underline-offset-4 ${focusRing}`}
+                >
+                  Open MemoryBank
+                </Link>
+              )}
               <InviteButton
                 email={u.email}
                 className={`label block min-h-8 text-sm underline underline-offset-4 disabled:no-underline ${focusRing}`}

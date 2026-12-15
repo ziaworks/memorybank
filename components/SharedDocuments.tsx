@@ -2,9 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState, useTransition } from "react";
+import { DropboxLogo, GoogleDriveLogo } from "@/components/BrandLogos";
 import UploadList from "@/components/UploadList";
 import { field, focusRing, messageOf, postJson, smallButton } from "@/components/ui";
 import type { SharedDoc } from "@/lib/docs";
+import { dropboxConfigured, googleConfigured } from "@/lib/pickers";
+import { usePickers } from "@/lib/usePickers";
 import { useUploader } from "@/lib/useUploader";
 
 const NEW = [
@@ -51,7 +54,11 @@ export default function SharedDocuments({
   const [deleted, setDeleted] = useState<Set<string>>(new Set());
 
   const onJobDone = useCallback(() => router.refresh(), [router]);
-  const { jobs, addFiles, cancel, retry } = useUploader(onJobDone, folderId);
+  const { jobs, addFiles, addDriveFiles, addDropboxFiles, cancel, retry } = useUploader(
+    onJobDone,
+    folderId,
+  );
+  const { busy, connect } = usePickers({ addDriveFiles, addDropboxFiles, setNotice });
   const listed = docs.filter((d) => !deleted.has(d.id));
 
   async function create(e: React.FormEvent) {
@@ -132,6 +139,26 @@ export default function SharedDocuments({
         <button type="button" onClick={() => inputRef.current?.click()} className={smallButton}>
           Upload files
         </button>
+        <span className="ml-auto flex gap-2">
+          <button
+            type="button"
+            onClick={() => connect("google")}
+            disabled={!googleConfigured || busy === "google"}
+            aria-label="Add from Google Drive"
+            className={`${smallButton} flex w-12 items-center justify-center`}
+          >
+            <GoogleDriveLogo className="h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => connect("dropbox")}
+            disabled={!dropboxConfigured || busy === "dropbox"}
+            aria-label="Add from Dropbox"
+            className={`${smallButton} flex w-12 items-center justify-center`}
+          >
+            <DropboxLogo className="h-5" />
+          </button>
+        </span>
       </div>
 
       {making && (

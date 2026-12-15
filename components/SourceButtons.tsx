@@ -41,6 +41,7 @@ export default function SourceButtons({
         type="button"
         onClick={onGoogle}
         disabled={!googleEnabled || busy === "google"}
+        aria-label="Add from Google Drive"
         title={googleEnabled ? undefined : "Google Drive is not configured yet"}
         className={secondary}
       >
@@ -50,6 +51,7 @@ export default function SourceButtons({
         type="button"
         onClick={onDropbox}
         disabled={!dropboxEnabled || busy === "dropbox"}
+        aria-label="Add from Dropbox"
         title={dropboxEnabled ? undefined : "Dropbox is not configured yet"}
         className={secondary}
       >

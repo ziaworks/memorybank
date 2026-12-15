@@ -11,12 +11,8 @@ import { field, focusRing, messageOf, postJson, smallButton } from "@/components
 import ZipControls, { toggled, ZipCheckbox } from "@/components/ZipControls";
 import type { FolderEntry, SharedFolder } from "@/lib/drive";
 import { canDownload, formatBytes } from "@/lib/format";
-import {
-  dropboxConfigured,
-  googleConfigured,
-  pickFromDropbox,
-  pickFromGoogleDrive,
-} from "@/lib/pickers";
+import { dropboxConfigured, googleConfigured } from "@/lib/pickers";
+import { usePickers } from "@/lib/usePickers";
 import { useUploader } from "@/lib/useUploader";
 
 const PAGE_SIZE = 50;
@@ -51,7 +47,6 @@ export default function ProjectFiles({
   const inputRef = useRef<HTMLInputElement>(null);
   const [refreshing, startRefresh] = useTransition();
   const [dragging, setDragging] = useState(false);
-  const [busy, setBusy] = useState<"google" | "dropbox" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [newName, setNewName] = useState<string | null>(null); // null: not naming a folder
   const [creating, setCreating] = useState(false);
@@ -73,23 +68,7 @@ export default function ProjectFiles({
   const totalPages = Math.max(1, Math.ceil(listed.length / PAGE_SIZE));
   const current = Math.min(page, totalPages);
 
-  async function connect(kind: "google" | "dropbox") {
-    setNotice(null);
-    setBusy(kind);
-    try {
-      if (kind === "google") addDriveFiles(await pickFromGoogleDrive());
-      else addDropboxFiles(await pickFromDropbox());
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "";
-      if (msg !== "cancelled") {
-        setNotice(
-          `Could not connect to ${kind === "google" ? "Google Drive" : "Dropbox"}. ${msg}`.trim(),
-        );
-      }
-    } finally {
-      setBusy(null);
-    }
-  }
+  const { busy, connect } = usePickers({ addDriveFiles, addDropboxFiles, setNotice });
 
   async function remove(entry: FolderEntry) {
     setNotice(null);
@@ -209,6 +188,7 @@ export default function ProjectFiles({
             type="button"
             onClick={() => connect("google")}
             disabled={!googleConfigured || busy === "google"}
+            aria-label="Add from Google Drive"
             className={importButton}
           >
             <GoogleDriveLogo className="h-5" />
@@ -217,6 +197,7 @@ export default function ProjectFiles({
             type="button"
             onClick={() => connect("dropbox")}
             disabled={!dropboxConfigured || busy === "dropbox"}
+            aria-label="Add from Dropbox"
             className={importButton}
           >
             <DropboxLogo className="h-5" />

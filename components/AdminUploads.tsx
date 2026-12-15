@@ -6,12 +6,8 @@ import { DropboxLogo, GoogleDriveLogo } from "@/components/BrandLogos";
 import FileBrowser from "@/components/FileBrowser";
 import UploadList from "@/components/UploadList";
 import { smallButton } from "@/components/ui";
-import {
-  dropboxConfigured,
-  googleConfigured,
-  pickFromDropbox,
-  pickFromGoogleDrive,
-} from "@/lib/pickers";
+import { dropboxConfigured, googleConfigured } from "@/lib/pickers";
+import { usePickers } from "@/lib/usePickers";
 import { useUploader } from "@/lib/useUploader";
 
 type Files = React.ComponentProps<typeof FileBrowser>["files"];
@@ -36,7 +32,6 @@ export default function AdminUploads({
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const [busy, setBusy] = useState<"google" | "dropbox" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const onJobDone = useCallback(() => router.refresh(), [router]);
@@ -46,23 +41,7 @@ export default function AdminUploads({
     folderId,
   );
 
-  async function connect(kind: "google" | "dropbox") {
-    setNotice(null);
-    setBusy(kind);
-    try {
-      if (kind === "google") addDriveFiles(await pickFromGoogleDrive());
-      else addDropboxFiles(await pickFromDropbox());
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "";
-      if (msg !== "cancelled") {
-        setNotice(
-          `Could not connect to ${kind === "google" ? "Google Drive" : "Dropbox"}. ${msg}`.trim(),
-        );
-      }
-    } finally {
-      setBusy(null);
-    }
-  }
+  const { busy, connect } = usePickers({ addDriveFiles, addDropboxFiles, setNotice });
 
   const importButton = `${smallButton} flex w-12 items-center justify-center`;
 
@@ -117,6 +96,7 @@ export default function AdminUploads({
               type="button"
               onClick={() => connect("google")}
               disabled={!googleConfigured || busy === "google"}
+            aria-label="Add from Google Drive"
               className={importButton}
             >
               <GoogleDriveLogo className="h-5" />
@@ -125,6 +105,7 @@ export default function AdminUploads({
               type="button"
               onClick={() => connect("dropbox")}
               disabled={!dropboxConfigured || busy === "dropbox"}
+            aria-label="Add from Dropbox"
               className={importButton}
             >
               <DropboxLogo className="h-5" />

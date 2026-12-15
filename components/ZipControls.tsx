@@ -27,7 +27,7 @@ export function ZipCheckbox({
   );
 }
 
-/** "Select all" and the button that saves what is ticked, or everything, as one .zip. */
+/** "Select all", and a button that saves what is ticked as one .zip once something is. */
 export default function ZipControls({
   zip,
   files,
@@ -43,8 +43,7 @@ export default function ZipControls({
   if (files.length === 0) return null;
   // A file can leave the list while it is still ticked.
   const ticked = files.filter((f) => selected.has(f.id));
-  const chosen = ticked.length > 0 ? ticked : files;
-  const tooBig = chosen.reduce((total, f) => total + (f.size ?? 0), 0) > ZIP_LIMIT_BYTES;
+  const tooBig = ticked.reduce((total, f) => total + (f.size ?? 0), 0) > ZIP_LIMIT_BYTES;
 
   return (
     <form
@@ -54,7 +53,7 @@ export default function ZipControls({
     >
       <input type="hidden" name="from" value={zip.from} />
       <input type="hidden" name="folderId" value={zip.folderId} />
-      {chosen.map((f) => (
+      {ticked.map((f) => (
         <input key={f.id} type="hidden" name="id" value={f.id} />
       ))}
       <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm font-bold">
@@ -71,9 +70,13 @@ export default function ZipControls({
         />
         Select all
       </label>
-      <button type="submit" disabled={tooBig} className={smallButton}>
-        {ticked.length > 0 ? `Download ${ticked.length} selected` : "Download all"} (.zip)
-      </button>
+      {ticked.length > 0 ? (
+        <button type="submit" disabled={tooBig} className={smallButton}>
+          Download {ticked.length} selected (.zip)
+        </button>
+      ) : (
+        <span className="text-sm text-ink/70">Select files to download</span>
+      )}
       {tooBig && (
         <p role="status" className="w-full text-sm text-danger">
           One zip holds up to {formatBytes(ZIP_LIMIT_BYTES)}. Select fewer files.
