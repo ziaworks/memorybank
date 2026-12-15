@@ -120,15 +120,28 @@ export function pickFromGoogleDrive(): Promise<PickedDriveFile[]> {
 function showGooglePicker(token: string): Promise<PickedDriveFile[]> {
   return new Promise((resolve) => {
     const g = window.google.picker;
-    const view = new g.DocsView(g.ViewId.DOCS)
-      .setIncludeFolders(true)
-      .setSelectFolderEnabled(false);
+    // One entry in the Picker's list on the left. Folders open, and only files can be picked.
+    const entry = (label: string, narrow: (view: any) => void = () => {}) => {
+      const view = new g.DocsView(g.ViewId.DOCS)
+        .setIncludeFolders(true)
+        .setSelectFolderEnabled(false)
+        .setMode(g.DocsViewMode.LIST);
+      narrow(view);
+      view.setLabel?.(label);
+      return view;
+    };
     const picker = new g.PickerBuilder()
       .setOAuthToken(token)
       .setDeveloperKey(process.env.NEXT_PUBLIC_GOOGLE_API_KEY)
       .setAppId(process.env.NEXT_PUBLIC_GOOGLE_APP_ID)
-      .addView(view)
+      // My Drive opens at the top, so its folders can be followed down.
+      .addView(entry("My Drive", (view) => view.setParent("root")))
+      .addView(entry("Shared with me", (view) => view.setOwnedByMe(false)))
+      .addView(entry("Shared drives", (view) => view.setEnableDrives(true)))
+      .addView(entry("Starred", (view) => view.setStarred(true)))
+      .addView(entry("All files"))
       .enableFeature(g.Feature.MULTISELECT_ENABLED)
+      .enableFeature(g.Feature.SUPPORT_DRIVES)
       .setCallback((data: any) => {
         if (data.action === g.Action.PICKED) {
           resolve(
@@ -159,7 +172,7 @@ export async function downloadDriveFile(
   const native = file.mimeType.startsWith("application/vnd.google-apps.");
   const url = native
     ? `https://www.googleapis.com/drive/v3/files/${file.id}/export?mimeType=${encodeURIComponent(GOOGLE_NATIVE_EXPORT)}`
-    : `https://www.googleapis.com/drive/v3/files/${file.id}?alt=media`;
+    : `https://www.googleapis.com/drive/v3/files/${file.id}?alt=media&supportsAllDrives=true`;
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${file.token}` },
     signal,
