@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import AddUserDialog, { type StoryOption } from "@/components/AddUserDialog";
+import ViewerLock from "@/components/ViewerLock";
 import { focusRing } from "@/components/ui";
 import { signOutAction } from "@/lib/actions";
 
@@ -14,9 +15,12 @@ export default function AdminBar({
   stories,
   back = false,
   inAdminFolders = false,
+  readOnly = false,
 }: {
   stories: StoryOption[];
   back?: boolean;
+  /** A viewer is looking: anything that would change something says it can't. */
+  readOnly?: boolean;
   /** Looking at the Admin Folder. */
   inAdminFolders?: boolean;
 }) {
@@ -83,6 +87,7 @@ export default function AdminBar({
             )}
             <button
               type="button"
+              data-edit
               onClick={() => {
                 setOpen(false);
                 setAdding(true);
@@ -104,7 +109,7 @@ export default function AdminBar({
             >
               {inAdminFolders ? "Story Folders" : "Admin Folder"}
             </Link>
-            <Link href="/portal" onClick={() => setOpen(false)} className={item}>
+            <Link href="/portal" data-edit onClick={() => setOpen(false)} className={item}>
               Access My MemoryBank
             </Link>
             <form action={signOutAction}>
@@ -116,6 +121,7 @@ export default function AdminBar({
         )}
       </div>
       {adding && <AddUserDialog stories={stories} onClose={() => setAdding(false)} />}
+      {readOnly && <ViewerLock />}
     </div>
   );
 }

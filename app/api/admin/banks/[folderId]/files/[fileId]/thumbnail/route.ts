@@ -1,11 +1,11 @@
-import { requireAdmin } from "@/lib/admin";
+import { requireStaff } from "@/lib/admin";
 import { fetchThumbnail, findBank } from "@/lib/drive";
 
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ folderId: string; fileId: string }> },
 ) {
-  if (!(await requireAdmin())) return new Response(null, { status: 403 });
+  if (!(await requireStaff())) return new Response(null, { status: 403 });
   try {
     const { folderId, fileId } = await params;
     if (!(await findBank(folderId))) return new Response(null, { status: 404 });

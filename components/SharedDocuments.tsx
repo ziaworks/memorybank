@@ -6,6 +6,7 @@ import { DropboxLogo, GoogleDriveLogo } from "@/components/BrandLogos";
 import UploadList from "@/components/UploadList";
 import { field, focusRing, messageOf, postJson, smallButton } from "@/components/ui";
 import type { SharedDoc } from "@/lib/docs";
+import { canDownload } from "@/lib/format";
 import { dropboxConfigured, googleConfigured } from "@/lib/pickers";
 import { usePickers } from "@/lib/usePickers";
 import { useUploader } from "@/lib/useUploader";
@@ -36,11 +37,14 @@ export default function SharedDocuments({
   folderId,
   docs,
   email,
+  readOnly = false,
 }: {
   folderId: string;
   docs: SharedDoc[];
   /** The signed-in admin's, which Google has to know them by too. */
   email: string;
+  /** A viewer is looking: documents open as a copy to read, and the buttons say they can't be used. */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -121,8 +125,9 @@ export default function SharedDocuments({
         }}
       />
       <p className="text-sm leading-relaxed [overflow-wrap:anywhere]">
-        Each one opens in Google in a new tab. Sign in there with {email}. Changes save as you
-        type, so just close the tab when you are done.
+        {readOnly
+          ? "Google documents open as a PDF to read. Other files may download."
+          : `Each one opens in Google in a new tab. Sign in there with ${email}. Changes save as you type, so just close the tab when you are done.`}
       </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -130,18 +135,20 @@ export default function SharedDocuments({
           <button
             key={n.type}
             type="button"
+            data-edit
             onClick={() => setMaking({ type: n.type, name: n.name })}
             className={smallButton}
           >
             {n.button}
           </button>
         ))}
-        <button type="button" onClick={() => inputRef.current?.click()} className={smallButton}>
+        <button type="button" data-edit onClick={() => inputRef.current?.click()} className={smallButton}>
           Upload files
         </button>
         <span className="ml-auto flex gap-2">
           <button
             type="button"
+            data-edit
             onClick={() => connect("google")}
             disabled={!googleConfigured || busy === "google"}
             aria-label="Add from Google Drive"
@@ -151,6 +158,7 @@ export default function SharedDocuments({
           </button>
           <button
             type="button"
+            data-edit
             onClick={() => connect("dropbox")}
             disabled={!dropboxConfigured || busy === "dropbox"}
             aria-label="Add from Dropbox"
@@ -160,6 +168,7 @@ export default function SharedDocuments({
           </button>
         </span>
       </div>
+
 
       {making && (
         <form onSubmit={create} className="mt-3 flex flex-wrap gap-2">
@@ -201,11 +210,20 @@ export default function SharedDocuments({
 
       {listed.length === 0 ? (
         <p className="mt-4 border-2 border-dashed border-orange/60 px-4 py-8 text-center text-ink/70">
-          No shared documents yet. Start a new one, or upload a Word or Excel file.
+          {readOnly
+            ? "No shared documents yet."
+            : "No shared documents yet. Start a new one, or upload a Word or Excel file."}
         </p>
       ) : (
         <ul className="mt-4 divide-y divide-orange/40 border-t border-orange/40">
-          {listed.map((doc) => (
+          {listed.map((doc) => {
+            // A viewer gets the file through MemoryBank, which only reads it.
+            const href = !readOnly
+              ? doc.url
+              : canDownload(doc.mimeType)
+                ? `/api/admin/folders/${folderId}/files/${doc.id}`
+                : null;
+            return (
             <li
               key={doc.id}
               className={`flex min-h-12 items-center gap-2 sm:gap-3 ${
@@ -216,15 +234,21 @@ export default function SharedDocuments({
                 {kindOf(doc)}
               </span>
               <span className="min-w-0 flex-1">
-                <a
-                  href={doc.url}
-                  target="_blank"
-                  rel="noopener"
-                  title={doc.name}
-                  className={`block truncate py-2 font-bold hover:underline ${focusRing}`}
-                >
-                  {doc.name}
-                </a>
+                {href ? (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener"
+                    title={doc.name}
+                    className={`block truncate py-2 font-bold hover:underline ${focusRing}`}
+                  >
+                    {doc.name}
+                  </a>
+                ) : (
+                  <span title={doc.name} className="block truncate py-2 font-bold">
+                    {doc.name}
+                  </span>
+                )}
               </span>
               {/* The date is the viewer's own, which the server can't know. */}
               <span suppressHydrationWarning className="hidden w-28 shrink-0 text-right text-sm text-ink/70 sm:block">
@@ -252,19 +276,22 @@ export default function SharedDocuments({
                 </span>
               ) : (
                 <>
-                  <a
-                    href={doc.url}
-                    target="_blank"
-                    rel="noopener"
-                    aria-label={`Open ${doc.name}`}
-                    className={`flex h-10 shrink-0 items-center font-bold text-orange-ink hover:underline ${focusRing}`}
-                  >
-                    Open
-                  </a>
+                  {href && (
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noopener"
+                      aria-label={`Open ${doc.name}`}
+                      className={`flex h-10 shrink-0 items-center font-bold text-orange-ink hover:underline ${focusRing}`}
+                    >
+                      Open
+                    </a>
+                  )}
                   <span className="flex w-10 shrink-0 justify-center">
                     {doc.mimeType !== "application/vnd.google-apps.folder" && (
                       <button
                         type="button"
+                        data-edit
                         onClick={() => setConfirmingId(doc.id)}
                         disabled={deletingId !== null}
                         aria-label={`Delete ${doc.name}`}
@@ -280,7 +307,8 @@ export default function SharedDocuments({
                 </>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </section>

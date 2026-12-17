@@ -12,6 +12,7 @@ export default function AddUserLink({ stories }: { stories: StoryOption[] }) {
     <>
       <button
         type="button"
+        data-edit
         onClick={() => setAdding(true)}
         className={`label mt-2 inline-flex min-h-11 items-center underline underline-offset-4 ${focusRing}`}
       >

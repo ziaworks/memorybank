@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { addedAdmins, builtInAdmins, requireAdmin } from "@/lib/admin";
+import { addedAdmins, addedViewers, builtInAdmins, requireAdmin } from "@/lib/admin";
 import { siteOrigin } from "@/lib/emailLink";
 import { sendInviteEmail } from "@/lib/invite";
 import { findUserRow } from "@/lib/sheet";
@@ -21,7 +21,12 @@ export async function POST(req: Request) {
     await sendInviteEmail({
       to: email,
       firstName: row?.["First Name"] ?? "",
-      isAdmin: builtIn || (row ? addedAdmins([row]).length > 0 : false),
+      role:
+        builtIn || (row && addedAdmins([row]).length > 0)
+          ? "admin"
+          : row && addedViewers([row]).length > 0
+            ? "viewer"
+            : "user",
       url: `${siteOrigin(req.headers.get("host"))}/login`,
     });
     return NextResponse.json({ ok: true });

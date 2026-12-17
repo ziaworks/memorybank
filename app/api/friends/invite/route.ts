@@ -20,7 +20,7 @@ export async function POST(req: Request) {
     await sendInviteEmail({
       to: email,
       firstName: friend.firstName,
-      isAdmin: false,
+      role: "user",
       url: `${siteOrigin(req.headers.get("host"))}/login`,
     });
     return NextResponse.json({ ok: true });

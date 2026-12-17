@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/admin";
+import { requireAdmin, requireStaff } from "@/lib/admin";
 import { fetchFileContent, findSharedFolder, trashUserFile } from "@/lib/drive";
 import { fileResponse } from "@/lib/file-response";
 
@@ -10,7 +10,7 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ folderId: string; fileId: string }> },
 ) {
-  if (!(await requireAdmin())) return new Response("Not allowed", { status: 403 });
+  if (!(await requireStaff())) return new Response("Not allowed", { status: 403 });
   try {
     const { folderId, fileId } = await params;
     if (!(await findSharedFolder(folderId))) return new Response("Not found", { status: 404 });

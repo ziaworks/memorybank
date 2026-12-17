@@ -1,4 +1,4 @@
-import { canSeeFiles, requireAdmin } from "@/lib/admin";
+import { canSeeFiles, requireStaff } from "@/lib/admin";
 import {
   findBank,
   findPersonFolder,
@@ -18,11 +18,11 @@ type Source = { name: string; files: () => Promise<Awaited<ReturnType<typeof lis
 const bankFiles = (folderId: string) => async () =>
   (await Promise.all([listUserFiles(folderId), listAdminUploads(folderId)])).flat();
 
-/** The folder asked for, if this admin may read it. The same rules as for one file. */
-async function source(admin: string, from: string, folderId: string): Promise<Source | null> {
+/** The folder asked for, if this admin or viewer may read it. The same rules as for one file. */
+async function source(email: string, from: string, folderId: string): Promise<Source | null> {
   if (from === "people") {
     const person = await findPersonFolder(folderId);
-    if (!person || !(await canSeeFiles(admin, person.email))) return null;
+    if (!person || !(await canSeeFiles(email, person.email))) return null;
     return { name: person.folderName, files: bankFiles(folderId) };
   }
   if (from === "banks") {
@@ -53,12 +53,12 @@ function entryNames(names: string[]): string[] {
 
 /** Sends the chosen files of one folder as a .zip. */
 export async function POST(req: Request) {
-  const admin = await requireAdmin();
-  if (!admin) return new Response("Not allowed", { status: 403 });
+  const staff = await requireStaff();
+  if (!staff) return new Response("Not allowed", { status: 403 });
   try {
     const form = await req.formData();
     const folder = await source(
-      admin,
+      staff.email,
       String(form.get("from") ?? ""),
       String(form.get("folderId") ?? ""),
     );

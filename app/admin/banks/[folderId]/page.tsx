@@ -5,7 +5,7 @@ import AdminUploads from "@/components/AdminUploads";
 import FileBrowser from "@/components/FileBrowser";
 import PageShell from "@/components/PageShell";
 import { focusRing } from "@/components/ui";
-import { requireAdminPage } from "@/lib/admin";
+import { requireStaffPage } from "@/lib/admin";
 import {
   findBank,
   findPersonFolder,
@@ -27,7 +27,7 @@ const row = `flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-tint ${focusRin
  * it: its files, what admins have added, and the people and folders inside.
  */
 export default async function BankPage({ params }: { params: Promise<{ folderId: string }> }) {
-  await requireAdminPage();
+  const { readOnly } = await requireStaffPage();
   const { folderId } = await params;
   const bank = await findBank(folderId);
   if (!bank) {
@@ -47,7 +47,7 @@ export default async function BankPage({ params }: { params: Promise<{ folderId:
 
   return (
     <PageShell>
-      <AdminBar stories={stories} back />
+      <AdminBar stories={stories} back readOnly={readOnly} />
       <header className="mt-2 text-center [overflow-wrap:anywhere]">
         <h1 className="title text-[clamp(2rem,6vw,3.5rem)] leading-[1.2]">{bank.name}</h1>
         {bank.parent && (
@@ -98,7 +98,13 @@ export default async function BankPage({ params }: { params: Promise<{ folderId:
           </div>
         </section>
 
-        <AdminUploads from="banks" folderId={folderId} filesUrl={filesUrl} files={uploads} />
+        <AdminUploads
+          from="banks"
+          folderId={folderId}
+          filesUrl={filesUrl}
+          files={uploads}
+          readOnly={readOnly}
+        />
 
         {folders.length > 0 && (
           <section className="panel" aria-labelledby="folders-heading">

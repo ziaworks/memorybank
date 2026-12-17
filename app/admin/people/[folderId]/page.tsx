@@ -4,7 +4,7 @@ import AdminUploads from "@/components/AdminUploads";
 import FileBrowser from "@/components/FileBrowser";
 import PageShell from "@/components/PageShell";
 import PersonActions from "@/components/PersonActions";
-import { addedAdmins, builtInAdmins, canSeeFiles, requireAdminPage } from "@/lib/admin";
+import { addedAdmins, builtInAdmins, canSeeFiles, requireStaffPage } from "@/lib/admin";
 import {
   findPersonFolder,
   listAdminUploads,
@@ -21,7 +21,7 @@ export const metadata = { title: "User files | MemoryBank" };
 
 /** One person: their details, everything they have added, and their access. */
 export default async function PersonPage({ params }: { params: Promise<{ folderId: string }> }) {
-  const me = await requireAdminPage();
+  const { email: me, readOnly } = await requireStaffPage();
   const { folderId } = await params;
   const person = await findPersonFolder(folderId, { fresh: true });
   if (!person) redirect("/");
@@ -47,7 +47,7 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
 
   return (
     <PageShell>
-      <AdminBar stories={stories} back />
+      <AdminBar stories={stories} back readOnly={readOnly} />
       <header className="mt-2 text-center [overflow-wrap:anywhere]">
         <h1 className="title text-[clamp(2rem,6vw,3.5rem)] leading-[1.2]">
           {fullName ? `${fullName}’s MemoryBank` : person.folderName}
@@ -101,6 +101,7 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
             folderId={folderId}
             filesUrl={`/api/admin/people/${folderId}/files`}
             files={uploads}
+            readOnly={readOnly}
           />
         )}
 
@@ -124,6 +125,7 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
               isBuiltIn={isBuiltIn}
               inAdminFolder={inAdminFolder}
               friendsVisible={!person.friendsHidden}
+              readOnly={readOnly}
             />
           </div>
         </section>

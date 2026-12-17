@@ -172,6 +172,12 @@ export async function ensureAdminFolder(): Promise<Story> {
   );
 }
 
+/** The "Shared Documents" folder, or null if there is none. Never makes it. */
+export async function findSharedDocs(): Promise<string | null> {
+  const found = (await foldersIn(requireEnv("DRIVE_ROOT_FOLDER_ID"))).find(isSharedDocs);
+  return found?.id ?? madeSharedDocs;
+}
+
 let sharedDocsLookup: Promise<string> | null = null;
 // Remembered, since Drive can take a few seconds to list a folder just made.
 let madeSharedDocs: string | null = null;

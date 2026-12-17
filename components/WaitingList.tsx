@@ -31,7 +31,7 @@ export default function WaitingList({
                   </span>
                   <span className="block truncate text-sm text-ink/70">{p.email}</span>
                 </span>
-                <button type="button" onClick={() => setAdding(p)} className={`${smallButton} shrink-0`}>
+                <button type="button" data-edit onClick={() => setAdding(p)} className={`${smallButton} shrink-0`}>
                   Add
                 </button>
               </li>

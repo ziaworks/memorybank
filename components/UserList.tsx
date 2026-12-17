@@ -10,7 +10,7 @@ import { focusRing, smallButton } from "@/components/ui";
 export type UserEntry = {
   email: string;
   name: string;
-  role: "Admin" | "User";
+  role: "Admin" | "User" | "Viewer";
   /** The Story they are in, or "" if they are not in one yet. */
   story: string;
   storyId: string;
@@ -87,7 +87,7 @@ export default function UserList({ users, folders }: { users: UserEntry[]; folde
               </span>
               {u.name && <span className="block text-sm text-ink/70">{u.email}</span>}
               <span className="block text-sm text-ink/70">
-                {u.story || "Not in a Story yet"}
+                {u.story || (u.role === "Viewer" ? "View only" : "Not in a Story yet")}
               </span>
               {/* An admin's name opens a page that also manages them, so say where it leads. */}
               {u.role === "Admin" && u.folderId && (
@@ -98,14 +98,16 @@ export default function UserList({ users, folders }: { users: UserEntry[]; folde
                   Open MemoryBank
                 </Link>
               )}
-              <InviteButton
-                email={u.email}
-                className={`label block min-h-8 text-sm underline underline-offset-4 disabled:no-underline ${focusRing}`}
-              />
+              <span data-edit className="block">
+                <InviteButton
+                  email={u.email}
+                  className={`label block min-h-8 text-sm underline underline-offset-4 disabled:no-underline ${focusRing}`}
+                />
+              </span>
             </span>
             {/* Role over the button on a phone, side by side on wider screens. */}
             <span className="flex w-20 shrink-0 flex-col items-center gap-1 sm:w-auto sm:flex-row sm:gap-3">
-              <span className="label sm:w-14 sm:text-center">
+              <span className="label sm:w-16 sm:text-center">
                 <span className="sr-only">Role: </span>
                 {u.role}
               </span>
@@ -114,6 +116,7 @@ export default function UserList({ users, folders }: { users: UserEntry[]; folde
               ) : (
                 <button
                   type="button"
+                  data-edit
                   onClick={() => setRemoving(u)}
                   aria-label={`Remove ${u.name || u.email}`}
                   className={`${smallButton} w-20 px-1!`}

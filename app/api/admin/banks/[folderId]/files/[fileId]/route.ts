@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/admin";
+import { requireStaff } from "@/lib/admin";
 import { fetchFileContent, findBank } from "@/lib/drive";
 import { fileResponse } from "@/lib/file-response";
 
@@ -9,7 +9,7 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ folderId: string; fileId: string }> },
 ) {
-  if (!(await requireAdmin())) return new Response("Not allowed", { status: 403 });
+  if (!(await requireStaff())) return new Response("Not allowed", { status: 403 });
   try {
     const { folderId, fileId } = await params;
     if (!(await findBank(folderId))) return new Response("Not found", { status: 404 });

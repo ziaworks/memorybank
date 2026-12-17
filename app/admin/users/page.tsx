@@ -2,7 +2,7 @@ import AddUserLink from "@/components/AddUserLink";
 import AdminBar from "@/components/AdminBar";
 import PageShell from "@/components/PageShell";
 import UserList, { type UserEntry } from "@/components/UserList";
-import { addedAdmins, builtInAdmins, requireAdminPage } from "@/lib/admin";
+import { addedAdmins, addedViewers, builtInAdmins, requireStaffPage } from "@/lib/admin";
 import { listAssignments, listStories, type Assignment, type Story } from "@/lib/drive";
 import { listUserRows, type UserRow } from "@/lib/sheet";
 
@@ -10,9 +10,9 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "User List | MemoryBank" };
 
-/** Everyone who uses MemoryBank, and whether they are an admin. */
+/** Everyone who uses MemoryBank, and whether they are an admin or a viewer. */
 export default async function UsersPage() {
-  const me = await requireAdminPage();
+  const { email: me, readOnly } = await requireStaffPage();
 
   let stories: Story[] = [];
   let people: Assignment[] = [];
@@ -28,6 +28,7 @@ export default async function UsersPage() {
 
   const builtIn = builtInAdmins();
   const admins = new Set([...builtIn, ...addedAdmins(rows)]);
+  const viewers = new Set(addedViewers(rows));
   const rowOf = new Map(rows.map((r) => [r.Email?.toLowerCase(), r]));
   const placeOf = new Map(people.map((p) => [p.email.toLowerCase(), p]));
   // Admins, everyone with a folder, and everyone in the sheet who was not removed.
@@ -44,7 +45,7 @@ export default async function UsersPage() {
     return {
       email,
       name: name || place?.folderName || "",
-      role: admins.has(email) ? "Admin" : "User",
+      role: admins.has(email) ? "Admin" : viewers.has(email) ? "Viewer" : "User",
       story: place?.storyName ?? "",
       storyId: place?.storyId ?? "",
       folderId: place?.folderId ?? null,
@@ -60,7 +61,7 @@ export default async function UsersPage() {
 
   return (
     <PageShell>
-      <AdminBar stories={stories} />
+      <AdminBar stories={stories} readOnly={readOnly} />
       <header className="mt-2 text-center">
         <h1 className="title text-[clamp(2.4rem,7vw,4.5rem)] leading-[1.2]">User List</h1>
         <AddUserLink stories={stories} />

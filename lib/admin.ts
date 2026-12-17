@@ -24,19 +24,27 @@ export function addedAdmins(rows: UserRow[]): string[] {
     .map((r) => r.Email.toLowerCase());
 }
 
+/** People added as viewers: they see what admins see, and can't change anything. */
+export function addedViewers(rows: UserRow[]): string[] {
+  return rows
+    .filter((r) => r.Role?.toLowerCase() === "viewer" && r.Status !== "Removed" && r.Email)
+    .map((r) => r.Email.toLowerCase());
+}
+
 const CACHE_MS = 15_000;
-let cached: { at: number; emails: Set<string> } | null = null;
+let cached: { at: number; admins: Set<string>; viewers: Set<string> } | null = null;
 
 export function clearAdminCache() {
   cached = null;
 }
 
-/** `addedAdmins`, remembered briefly. Throws if the sheet can't be read. */
-async function cachedAdmins(): Promise<Set<string>> {
+/** Added admins and viewers, remembered briefly. Throws if the sheet can't be read. */
+async function cachedRoles() {
   if (!cached || Date.now() - cached.at > CACHE_MS) {
-    cached = { at: Date.now(), emails: new Set(addedAdmins(await listUserRows())) };
+    const rows = await listUserRows();
+    cached = { at: Date.now(), admins: new Set(addedAdmins(rows)), viewers: new Set(addedViewers(rows)) };
   }
-  return cached.emails;
+  return cached;
 }
 
 export async function isAdminEmail(email?: string | null): Promise<boolean> {
@@ -45,7 +53,7 @@ export async function isAdminEmail(email?: string | null): Promise<boolean> {
   if (builtInAdmins().includes(wanted)) return true;
   if (!isDriveConfigured()) return false;
   try {
-    return (await cachedAdmins()).has(wanted);
+    return (await cachedRoles()).admins.has(wanted);
   } catch (err) {
     // Without the sheet, only the built-in admins get in.
     console.error("[admin] could not read the admin list", err);
@@ -53,8 +61,20 @@ export async function isAdminEmail(email?: string | null): Promise<boolean> {
   }
 }
 
+export async function isViewerEmail(email?: string | null): Promise<boolean> {
+  const wanted = email?.toLowerCase();
+  if (!wanted || builtInAdmins().includes(wanted) || !isDriveConfigured()) return false;
+  try {
+    const roles = await cachedRoles();
+    return roles.viewers.has(wanted) && !roles.admins.has(wanted);
+  } catch (err) {
+    console.error("[admin] could not read the viewer list", err);
+    return false;
+  }
+}
+
 /**
- * Whether `viewer`, an admin, may look inside `owner`'s MemoryBank. A user's is
+ * Whether `viewer`, an admin or a viewer, may look inside `owner`'s MemoryBank. A user's is
  * open to admins; an admin's own is theirs alone. Throws rather than guess when
  * the admin list can't be read.
  */
@@ -62,7 +82,7 @@ export async function canSeeFiles(viewer: string, owner: string): Promise<boolea
   const wanted = owner.toLowerCase();
   if (wanted === viewer.toLowerCase()) return true;
   if (builtInAdmins().includes(wanted)) return false;
-  return !(await cachedAdmins()).has(wanted);
+  return !(await cachedRoles()).admins.has(wanted);
 }
 
 /** The signed-in admin's email, or null if signed out / not an admin. */
@@ -80,4 +100,29 @@ export async function requireAdminPage(): Promise<string> {
   const email = await requireAdmin();
   if (!email) redirect("/");
   return email;
+}
+
+/**
+ * Someone who may look around the admin side: an admin, or a viewer, for whom
+ * `readOnly` is true. Only for reading. Anything that changes something must
+ * ask `requireAdmin` instead.
+ */
+export type Staff = { email: string; readOnly: boolean };
+
+export async function requireStaff(): Promise<Staff | null> {
+  const session = await auth();
+  const email = session?.user?.email?.toLowerCase();
+  if (!email) return null;
+  if (await isAdminEmail(email)) return { email, readOnly: false };
+  return (await isViewerEmail(email)) ? { email, readOnly: true } : null;
+}
+
+/** For pages admins and viewers share: who is looking, or a redirect away. */
+export async function requireStaffPage(): Promise<Staff> {
+  if (!isAuthConfigured()) redirect("/login");
+  const session = await auth();
+  if (!session?.user?.email) redirect("/login");
+  const staff = await requireStaff();
+  if (!staff) redirect("/");
+  return staff;
 }

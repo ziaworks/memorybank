@@ -8,15 +8,33 @@ import { field, focusRing, messageOf, postJson, primaryButton } from "@/componen
 export type StoryOption = { id: string; name: string; adminProject?: boolean };
 export type PersonDraft = { firstName: string; lastName: string; email: string };
 
+type Role = "user" | "viewer" | "admin";
+
+const ROLES: Record<Role, { label: string; heading: string; about: string }> = {
+  user: { label: "User", heading: "User Added", about: "" },
+  viewer: {
+    label: "Viewer",
+    heading: "Viewer Added",
+    about:
+      "Viewers can see what admins see, and view and download files. They can’t upload, delete, add people or change anything.",
+  },
+  admin: {
+    label: "Admin",
+    heading: "Admin Added",
+    about:
+      "Admins can see every Story and users’ files, and can add or remove people. They share the Admin Folder, and their own MemoryBank is private to them.",
+  },
+};
+
 type Added = {
   email: string;
-  admin: boolean;
+  role: Role;
   summary: string;
   /** Why the invite email didn't go out, if it didn't. */
   inviteError: string | null;
 };
 
-/** Pop-up where an admin adds a regular user or another admin. */
+/** Pop-up where an admin adds a regular user, a viewer or another admin. */
 export default function AddUserDialog({
   stories,
   person,
@@ -35,7 +53,7 @@ export default function AddUserDialog({
     email: person?.email ?? "",
     storyId: "",
   });
-  const [asAdmin, setAsAdmin] = useState(false);
+  const [role, setRole] = useState<Role>("user");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Who was just added. While this is set it is shown in place of the form.
@@ -55,9 +73,10 @@ export default function AddUserDialog({
       // "User" sends no role, so adding an existing admin to a Story keeps them an admin.
       const r = await postJson("/api/admin/assign", {
         ...form,
-        // With no Story picked, a user gets a new folder; an admin goes in the Admin Folder.
-        storyId: form.storyId || (asAdmin ? "" : "new"),
-        ...(asAdmin ? { role: "admin" } : {}),
+        // With no Story picked, a user gets a new folder; an admin goes in the
+        // Admin Folder. A viewer has no folder at all.
+        storyId: role === "viewer" ? "" : form.storyId || (role === "admin" ? "" : "new"),
+        ...(role === "user" ? {} : { role }),
       });
       const name = `${form.firstName} ${form.lastName}`.trim();
       const email = form.email.trim().toLowerCase();
@@ -68,14 +87,15 @@ export default function AddUserDialog({
         inviteError = messageOf(err);
       }
       const summary = [
-        asAdmin ? `${name} is now an admin.` : "",
+        role === "admin" ? `${name} is now an admin.` : "",
+        role === "viewer" ? `${name} is now a viewer.` : "",
         r.storyName ? `${name} was added to ${r.storyName}.` : "",
         r.sheetWarning ?? "",
         r.docsNote ?? "",
       ];
       setAdded({
         email,
-        admin: asAdmin,
+        role,
         summary: summary.filter(Boolean).join(" "),
         inviteError,
       });
@@ -115,7 +135,7 @@ export default function AddUserDialog({
       className="panel m-auto max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100%-1rem))] max-w-none text-left text-ink backdrop:bg-ink/60"
     >
       <h2 id="add-user-heading" className="panel-head font-medium">
-        {added ? (added.admin ? "Admin Added" : "User Added") : "Add New User"}
+        {added ? ROLES[added.role].heading : "Add New User"}
       </h2>
       {added ? (
         <div className="space-y-4 px-3 py-4 sm:p-5">
@@ -156,25 +176,22 @@ export default function AddUserDialog({
         <form onSubmit={submit} className="space-y-4 px-3 py-4 sm:p-5">
           <fieldset>
             <legend className="label mb-1">Add as</legend>
-            <div className="grid grid-cols-2 gap-3">
-              {[false, true].map((admin) => (
-                <label key={String(admin)} className={choice(asAdmin === admin)}>
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              {(Object.keys(ROLES) as Role[]).map((option) => (
+                <label key={option} className={choice(role === option)}>
                   <input
                     type="radio"
                     name="role"
                     className="sr-only"
-                    checked={asAdmin === admin}
-                    onChange={() => setAsAdmin(admin)}
+                    checked={role === option}
+                    onChange={() => setRole(option)}
                   />
-                  {admin ? "Admin" : "User"}
+                  {ROLES[option].label}
                 </label>
               ))}
             </div>
-            {asAdmin && (
-              <p className="mt-2 text-sm leading-relaxed">
-                Admins can see every Story and users&rsquo; files, and can add or remove people. They
-                share the Admin Folder, and their own MemoryBank is private to them.
-              </p>
+            {ROLES[role].about && (
+              <p className="mt-2 text-sm leading-relaxed">{ROLES[role].about}</p>
             )}
           </fieldset>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -213,6 +230,7 @@ export default function AddUserDialog({
               required
             />
           </label>
+          {role !== "viewer" && (
           <label className="label block">
             Story
             <select
@@ -221,7 +239,7 @@ export default function AddUserDialog({
               onChange={(e) => setForm({ ...form, storyId: e.target.value })}
             >
               <option value="">
-                {asAdmin ? "Admin Folder" : "A new MemoryBank for them"}
+                {role === "admin" ? "Admin Folder" : "A new MemoryBank for them"}
               </option>
               {stories.filter((s) => !s.adminProject).map((s) => (
                 <option key={s.id} value={s.id}>
@@ -230,6 +248,7 @@ export default function AddUserDialog({
               ))}
             </select>
           </label>
+          )}
           {error && (
             <p
               role="alert"

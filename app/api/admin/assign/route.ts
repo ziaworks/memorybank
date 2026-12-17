@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { clearAdminCache, isAdminEmail, requireAdmin } from "@/lib/admin";
+import { addedViewers, clearAdminCache, isAdminEmail, requireAdmin } from "@/lib/admin";
 import {
   AssignError,
   assignUser,
@@ -14,9 +14,10 @@ import { findUserRow, upsertUserRow } from "@/lib/sheet";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Adds a person or moves them to another Story. `role` is "user" or "admin";
- * leave it out to keep what they are. A `storyId` of "new" makes them a folder
- * of their own. An admin does not need a Story: they go in the Admin Folder.
+ * Adds a person or moves them to another Story. `role` is "user", "admin" or
+ * "viewer"; leave it out to keep what they are. A `storyId` of "new" makes them
+ * a folder of their own. An admin does not need a Story: they go in the Admin
+ * Folder. A viewer gets no folder at all.
  */
 export async function POST(req: Request) {
   const admin = await requireAdmin();
@@ -34,7 +35,14 @@ export async function POST(req: Request) {
     const lastName = (body.lastName ?? "").trim();
     const email = (body.email ?? "").trim().toLowerCase();
     const storyId = (body.storyId ?? "").trim();
-    const role = body.role === "admin" ? "Admin" : body.role === "user" ? "User" : undefined;
+    const role =
+      body.role === "admin"
+        ? "Admin"
+        : body.role === "viewer"
+          ? "Viewer"
+          : body.role === "user"
+            ? "User"
+            : undefined;
 
     if (!firstName || !lastName) {
       return NextResponse.json({ error: "Enter a first and last name." }, { status: 400 });
@@ -42,10 +50,10 @@ export async function POST(req: Request) {
     if (!EMAIL_RE.test(email)) {
       return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
     }
-    if (!storyId && role !== "Admin") {
+    if (!storyId && role !== "Admin" && role !== "Viewer") {
       return NextResponse.json({ error: "Choose a Story folder." }, { status: 400 });
     }
-    if (role === "User" && email === admin) {
+    if ((role === "User" || role === "Viewer") && email === admin) {
       return NextResponse.json(
         { error: "You can't remove your own admin access." },
         { status: 400 },
@@ -67,6 +75,45 @@ export async function POST(req: Request) {
           { status: 400 },
         );
       }
+    }
+
+    if (role === "Viewer") {
+      // Like admins, viewers are only ever added new.
+      const [folder, row, alreadyAdmin] = await Promise.all([
+        findUserFolder(email, { fresh: true }),
+        findUserRow(email),
+        isAdminEmail(email),
+      ]);
+      const isViewer = row ? addedViewers([row]).length > 0 : false;
+      if (alreadyAdmin || folder || (row?.Status === "Active" && !isViewer)) {
+        return NextResponse.json(
+          {
+            error: `They’re already ${alreadyAdmin ? "an admin" : "a user"}. To make them a viewer, remove them first, then add them again as a viewer.`,
+          },
+          { status: 400 },
+        );
+      }
+      await upsertUserRow({
+        firstName,
+        lastName,
+        email,
+        story: "",
+        folder: "",
+        status: "Active",
+        role,
+        updatedBy: admin,
+      });
+      clearAdminCache();
+      return NextResponse.json({ ok: true, signInUrl: `${siteOrigin(req.headers.get("host"))}/login` });
+    }
+    const existing = await findUserRow(email);
+    if (existing && addedViewers([existing]).length > 0) {
+      return NextResponse.json(
+        {
+          error: `They’re a viewer. To make them ${role === "Admin" ? "an admin" : "a user"}, remove them first, then add them again.`,
+        },
+        { status: 400 },
+      );
     }
 
     const who = { email, firstName, lastName };

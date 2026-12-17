@@ -28,6 +28,7 @@ export default function PersonActions({
   isBuiltIn,
   inAdminFolder,
   friendsVisible,
+  readOnly = false,
 }: {
   person: Person;
   /** The person's own folder. */
@@ -43,6 +44,8 @@ export default function PersonActions({
   inAdminFolder: boolean;
   /** Whether they can see their own Friends and Family list. */
   friendsVisible: boolean;
+  /** A viewer is looking: the controls are shown, and say they can't be used. */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -51,6 +54,16 @@ export default function PersonActions({
   const [newName, setNewName] = useState<string | null>(null); // null: not adding a folder
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const busy = saving || refreshing;
+  // A dropdown opens before a click can be stopped, so for a viewer the click
+  // lands on what is around it instead.
+  const guard = (select: React.ReactNode) =>
+    readOnly ? (
+      <div data-edit role="button" tabIndex={0} className="cursor-pointer [&>select]:pointer-events-none">
+        {select}
+      </div>
+    ) : (
+      select
+    );
 
   async function run(action: () => Promise<string>) {
     setMsg(null);
@@ -102,6 +115,7 @@ export default function PersonActions({
             </label>
             <button
               type="button"
+              data-edit
               onClick={() => setNewName(nextFolderName)}
               disabled={busy || newName !== null}
               className={`label min-h-10 underline underline-offset-4 disabled:opacity-45 ${focusRing}`}
@@ -109,19 +123,22 @@ export default function PersonActions({
               Add New
             </button>
           </div>
-          <select
-            id="root-folder"
-            className={field}
-            value={person.storyId}
-            disabled={busy}
-            onChange={(e) => move(e.target.value)}
-          >
-            {stories.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
+          {guard(
+            <select
+              id="root-folder"
+              className={field}
+              value={person.storyId}
+              disabled={busy}
+              tabIndex={readOnly ? -1 : undefined}
+              onChange={(e) => move(e.target.value)}
+            >
+              {stories.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>,
+          )}
           {newName !== null && (
             <form onSubmit={addFolder} className="mt-3">
               <label htmlFor="new-folder-name" className="label mb-1 block">
@@ -160,28 +177,35 @@ export default function PersonActions({
           <label htmlFor="friends-list" className="label mb-1 block">
             Friends and Family list
           </label>
-          <select
-            id="friends-list"
-            className={field}
-            value={friendsVisible ? "visible" : "invisible"}
-            disabled={busy}
-            onChange={(e) => setFriendsVisible(e.target.value === "visible")}
-          >
-            <option value="visible">Visible to {person.firstName || "them"}</option>
-            <option value="invisible">Invisible to {person.firstName || "them"}</option>
-          </select>
+          {guard(
+            <select
+              id="friends-list"
+              className={field}
+              value={friendsVisible ? "visible" : "invisible"}
+              disabled={busy}
+              tabIndex={readOnly ? -1 : undefined}
+              onChange={(e) => setFriendsVisible(e.target.value === "visible")}
+            >
+              <option value="visible">Visible to {person.firstName || "them"}</option>
+              <option value="invisible">Invisible to {person.firstName || "them"}</option>
+            </select>,
+          )}
         </div>
       )}
 
-      <InviteButton key={person.email} email={person.email} className={`${smallButton} w-full`} />
+      <div data-edit>
+        <InviteButton key={person.email} email={person.email} className={`${smallButton} w-full`} />
+      </div>
 
       {!isSelf && (
         <div className={`grid gap-3 ${isAdmin ? "grid-cols-2" : ""}`}>
           {isAdmin && (
             <button
               type="button"
+              data-edit
               onClick={removeAdmin}
-              disabled={busy || isBuiltIn}
+              // A disabled button gets no click, and a viewer's click needs answering.
+              disabled={busy || (isBuiltIn && !readOnly)}
               title={isBuiltIn ? "This admin is built in" : undefined}
               className={smallButton}
             >
@@ -190,8 +214,9 @@ export default function PersonActions({
           )}
           <button
             type="button"
+            data-edit
             onClick={() => setRemoving(true)}
-            disabled={busy || isBuiltIn}
+            disabled={busy || (isBuiltIn && !readOnly)}
             title={isBuiltIn ? "This admin is built in" : undefined}
             className={smallButton}
           >

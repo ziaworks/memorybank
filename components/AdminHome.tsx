@@ -77,7 +77,7 @@ async function FileCount({
 }
 
 /** The admin's home page: the Stories and the people in them. */
-export default async function AdminHome() {
+export default async function AdminHome({ readOnly = false }: { readOnly?: boolean }) {
   let stories: Story[] = [];
   let people: Assignment[] = [];
   let rows: UserRow[] = [];
@@ -121,7 +121,8 @@ export default async function AdminHome() {
     const row = known.get(email);
     return row && row["Assigned to"] !== name.trim();
   });
-  if (outOfDate) {
+  // A viewer's visit changes nothing, so it leaves this to the next admin's.
+  if (outOfDate && !readOnly) {
     try {
       await syncStoryNames(storyOf);
     } catch (err) {
@@ -171,7 +172,7 @@ export default async function AdminHome() {
 
   return (
     <PageShell>
-      <AdminBar stories={stories} />
+      <AdminBar stories={stories} readOnly={readOnly} />
       <header className="mt-2 text-center">
         <Headline size="page" />
         <p className="mt-2 text-balance text-base leading-relaxed sm:text-lg">

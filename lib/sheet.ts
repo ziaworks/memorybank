@@ -43,7 +43,7 @@ export type SheetRecord = {
   status?: "Active" | "Removed";
   phone?: string;
   releaseLink?: string;
-  role?: "Admin" | "User";
+  role?: "Admin" | "User" | "Viewer";
 };
 
 let cachedId: string | null = null;

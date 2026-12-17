@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { isAdminEmail } from "@/lib/admin";
+import { isAdminEmail, isViewerEmail } from "@/lib/admin";
 import { completeSignup, ensureAdminMemoryBank, hasSigned } from "@/lib/signup";
 
 /** Digits with the usual punctuation, e.g. "+1 (505) 555-0123". */
@@ -14,6 +14,7 @@ export async function POST(req: Request) {
   // The email always comes from the sign-in, never from the form.
   const email = session?.user?.email?.toLowerCase();
   if (!email) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  if (await isViewerEmail(email)) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
 
   try {
     const body = (await req.json()) as {

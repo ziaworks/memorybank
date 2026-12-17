@@ -4,7 +4,7 @@ import { sendEmail } from "@/lib/emailLink";
 export type Invite = {
   to: string;
   firstName: string;
-  isAdmin: boolean;
+  role: "admin" | "viewer" | "user";
   /** The sign-in page. */
   url: string;
 };
@@ -12,17 +12,22 @@ export type Invite = {
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** What the email an admin sends to someone they have added says. */
-export function inviteMessage({ to, firstName, isAdmin, url }: Invite) {
+export function inviteMessage({ to, firstName, role, url }: Invite) {
   const hello = firstName ? `Hi ${firstName},` : "Hello,";
-  const intro = isAdmin
+  const staff = role !== "user";
+  const intro = staff
     ? "You've been invited to MemoryBank, a place to share the photos, videos and files that hold your memories."
     : "Welcome to your MemoryBank!";
   const how = "To get started, click the button below to open MemoryBank and sign in with your email address.";
-  const button = isAdmin ? "Open MemoryBank" : "Open your MemoryBank";
-  // Only admins get a line under the button.
-  const after = isAdmin
-    ? "You're set up as an admin, so you will be able to see everyone in your project's folders, add and remove users, and download files and releases."
-    : "";
+  const button = staff ? "Open MemoryBank" : "Open your MemoryBank";
+  // Admins and viewers get a line under the button, saying what they can do.
+  const after = {
+    admin:
+      "You're set up as an admin, so you will be able to see everyone in your project's folders, add and remove users, and download files and releases.",
+    viewer:
+      "You're set up as a viewer, so you will be able to see everyone in your project's folders and view and download their files. You won't be able to change anything.",
+    user: "",
+  }[role];
   const title = "See What Memories Can Do";
 
   const paragraph = (text: string) =>
@@ -30,7 +35,7 @@ export function inviteMessage({ to, firstName, isAdmin, url }: Invite) {
 
   return {
     to,
-    subject: "Welcome to your MemoryBank!",
+    subject: role === "viewer" ? "Welcome to MemoryBank!" : "Welcome to your MemoryBank!",
     text: [hello, intro, how, url, after].filter(Boolean).join("\n\n"),
     html: `<div style="background:#f3ead7;border:10px solid #f15525;padding:32px 24px;font-family:Georgia,'Times New Roman',serif;color:#000000;max-width:520px;margin:0 auto">
 <h1 style="margin:0 0 24px;font-size:26px;font-style:italic;color:#f15525;text-align:center">${title}</h1>

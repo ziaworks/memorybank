@@ -38,10 +38,13 @@ export default function ProjectFiles({
   folderId,
   trail,
   entries,
+  readOnly = false,
 }: {
   folderId: string;
   trail: SharedFolder["trail"];
   entries: FolderEntry[];
+  /** A viewer is looking: the buttons are shown, and say they can't be used. */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -117,7 +120,7 @@ export default function ProjectFiles({
       aria-label="Project files"
       className={`panel p-3 sm:p-5 ${dragging ? "bg-tint!" : ""}`}
       onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes("Files")) return;
+        if (readOnly || !e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "copy";
         setDragging(true);
@@ -128,6 +131,7 @@ export default function ProjectFiles({
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
+        if (readOnly) return;
         const files = Array.from(e.dataTransfer.files);
         if (files.length) addFiles(files);
       }}
@@ -171,6 +175,7 @@ export default function ProjectFiles({
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
+          data-edit
           onClick={() => inputRef.current?.click()}
           className={`${smallButton} border-brown! bg-orange-deep px-5 text-ink!`}
         >
@@ -178,6 +183,7 @@ export default function ProjectFiles({
         </button>
         <button
           type="button"
+          data-edit
           onClick={() => setNewName((n) => n ?? nextFolderName(entries))}
           className={smallButton}
         >
@@ -186,6 +192,7 @@ export default function ProjectFiles({
         <span className="ml-auto flex gap-2">
           <button
             type="button"
+            data-edit
             onClick={() => connect("google")}
             disabled={!googleConfigured || busy === "google"}
             aria-label="Add from Google Drive"
@@ -195,6 +202,7 @@ export default function ProjectFiles({
           </button>
           <button
             type="button"
+            data-edit
             onClick={() => connect("dropbox")}
             disabled={!dropboxConfigured || busy === "dropbox"}
             aria-label="Add from Dropbox"
@@ -256,7 +264,9 @@ export default function ProjectFiles({
 
       {listed.length === 0 ? (
         <p className="mt-4 border-2 border-dashed border-orange/60 px-4 py-8 text-center text-ink/70">
-          No project files here yet. Drop files in this box, or use Upload files.
+          {readOnly
+            ? "No project files here yet."
+            : "No project files here yet. Drop files in this box, or use Upload files."}
         </p>
       ) : (
         <ul className="mt-2 divide-y divide-orange/40 border-t border-orange/40">
@@ -359,6 +369,7 @@ export default function ProjectFiles({
                       {!entry.isFolder && (
                         <button
                           type="button"
+                          data-edit
                           onClick={() => setConfirmingId(entry.id)}
                           disabled={deletingId !== null}
                           aria-label={`Delete ${entry.name}`}

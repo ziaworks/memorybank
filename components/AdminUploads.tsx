@@ -21,6 +21,7 @@ export default function AdminUploads({
   folderId,
   filesUrl,
   files,
+  readOnly = false,
 }: {
   /** Whether this is someone's own MemoryBank or a folder without a user. */
   from: "people" | "banks";
@@ -28,6 +29,8 @@ export default function AdminUploads({
   folderId: string;
   filesUrl: string;
   files: Files;
+  /** A viewer is looking: the buttons are shown, and say they can't be used. */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -51,7 +54,7 @@ export default function AdminUploads({
       className={`panel ${dragging ? "bg-tint!" : ""}`}
       aria-labelledby="admin-uploads-heading"
       onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes("Files")) return;
+        if (readOnly || !e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "copy";
         setDragging(true);
@@ -62,6 +65,7 @@ export default function AdminUploads({
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
+        if (readOnly) return;
         const dropped = Array.from(e.dataTransfer.files);
         if (dropped.length) addFiles(dropped);
       }}
@@ -86,6 +90,7 @@ export default function AdminUploads({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            data-edit
             onClick={() => inputRef.current?.click()}
             className={`${smallButton} border-brown! bg-orange-deep px-5 text-ink!`}
           >
@@ -94,6 +99,7 @@ export default function AdminUploads({
           <span className="ml-auto flex gap-2">
             <button
               type="button"
+              data-edit
               onClick={() => connect("google")}
               disabled={!googleConfigured || busy === "google"}
             aria-label="Add from Google Drive"
@@ -103,6 +109,7 @@ export default function AdminUploads({
             </button>
             <button
               type="button"
+              data-edit
               onClick={() => connect("dropbox")}
               disabled={!dropboxConfigured || busy === "dropbox"}
             aria-label="Add from Dropbox"
@@ -127,7 +134,9 @@ export default function AdminUploads({
             <FileBrowser filesUrl={filesUrl} files={files} zip={{ from, folderId }} />
           ) : (
             <p className="border-2 border-dashed border-orange/60 px-4 py-6 text-center text-ink/70">
-              Nothing added by admins yet. Drop files in this box, or use Upload files.
+              {readOnly
+                ? "Nothing added by admins yet."
+                : "Nothing added by admins yet. Drop files in this box, or use Upload files."}
             </p>
           )}
         </div>
