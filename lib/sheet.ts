@@ -4,7 +4,7 @@ import { sheets as gsheets } from "@googleapis/sheets";
 import { ownerAuth, q, requireEnv } from "@/lib/drive";
 
 /**
- * Keeps the "MemoryBank_User_Database" Google Sheet (in the root folder) in
+ * Keeps the "MemoryBank_User_Database" Google Sheet (kept in Shared Documents) in
  * sync with sign-ups and admin assignments. Drive folder metadata is the source
  * of truth for folder access; the sheet is the record of who has signed up.
  *
@@ -48,20 +48,31 @@ export type SheetRecord = {
 
 let cachedId: string | null = null;
 
-async function findSpreadsheetId(): Promise<string> {
+/**
+ * The sheet is found by a property only this app can set, naming the root folder
+ * it belongs to. So it can be moved or renamed in Drive, and another sheet with
+ * the same name is never mistaken for it: admins come from this sheet. One that
+ * has not been marked is found by name in the root folder.
+ */
+export async function findSpreadsheetId(): Promise<string> {
   if (process.env.DRIVE_USER_DB_SHEET_ID) return process.env.DRIVE_USER_DB_SHEET_ID;
   if (cachedId) return cachedId;
   const drive = gdrive({ version: "v3", auth: ownerAuth() as InstanceType<typeof gauth.OAuth2> });
   const root = requireEnv("DRIVE_ROOT_FOLDER_ID");
-  const res = await drive.files.list({
-    q: `'${q(root)}' in parents and name='${SHEET_NAME}' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`,
-    fields: "files(id)",
-    pageSize: 1,
-    supportsAllDrives: true,
-    includeItemsFromAllDrives: true,
-  });
-  const id = res.data.files?.[0]?.id;
-  if (!id) throw new Error(`Spreadsheet "${SHEET_NAME}" not found in the root folder`);
+  const find = async (where: string) => {
+    const res = await drive.files.list({
+      q: `${where} and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`,
+      fields: "files(id)",
+      pageSize: 1,
+      supportsAllDrives: true,
+      includeItemsFromAllDrives: true,
+    });
+    return res.data.files?.[0]?.id;
+  };
+  const id =
+    (await find(`appProperties has { key='userDatabaseFor' and value='${q(root)}' }`)) ??
+    (await find(`'${q(root)}' in parents and name='${SHEET_NAME}'`));
+  if (!id) throw new Error(`Spreadsheet "${SHEET_NAME}" not found`);
   cachedId = id;
   return id;
 }

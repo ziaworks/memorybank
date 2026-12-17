@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { addedAdmins, builtInAdmins, requireStaffPage } from "@/lib/admin";
 import { listSharedDocs, shareDocs, type Sharing } from "@/lib/docs";
 import { ensureSharedDocs, findSharedDocs, listStories } from "@/lib/drive";
-import { listUserRows } from "@/lib/sheet";
+import { findSpreadsheetId, listUserRows } from "@/lib/sheet";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +29,11 @@ export default async function DocumentsPage() {
       console.error("[admin/documents] could not check who can edit", err);
     }
   }
-  const [stories, docs] = await Promise.all([listStories(), listSharedDocs(folderId)]);
+  const [stories, docs, userDatabase] = await Promise.all([
+    listStories(),
+    listSharedDocs(folderId),
+    findSpreadsheetId().catch(() => null),
+  ]);
 
   return (
     <PageShell>
@@ -45,6 +49,7 @@ export default async function DocumentsPage() {
           // Google's own links open the editor, so a viewer is never sent them.
           docs={readOnly ? docs.map((d) => ({ ...d, url: "" })) : docs}
           email={me}
+          lockedId={userDatabase}
           readOnly={readOnly}
         />
 

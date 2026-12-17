@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdmin, requireStaff } from "@/lib/admin";
 import { fetchFileContent, findSharedFolder, trashUserFile } from "@/lib/drive";
 import { fileResponse } from "@/lib/file-response";
+import { findSpreadsheetId } from "@/lib/sheet";
 
 export const maxDuration = 300;
 
@@ -33,6 +34,12 @@ export async function DELETE(
   if (!(await requireAdmin())) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
   try {
     const { folderId, fileId } = await params;
+    if (fileId === (await findSpreadsheetId())) {
+      return NextResponse.json(
+        { error: "MemoryBank runs on this file, so it can’t be deleted." },
+        { status: 400 },
+      );
+    }
     // Only a file directly in a shared folder, never a folder or anything in a MemoryBank.
     if (!(await findSharedFolder(folderId)) || !(await trashUserFile(folderId, fileId))) {
       return NextResponse.json({ error: "That file is not in this folder" }, { status: 404 });

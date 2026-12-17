@@ -14,7 +14,8 @@ MemoryBank/                      <- DRIVE_ROOT_FOLDER_ID
   Story_1/ ... Story_5/          <- the five main directories
     Jane Smith/                  <- created when the admin assigns Jane to this Story
     Jane Smith (2)/              <- a different person with the same name
-  MemoryBank_User_Database       <- Google Sheet, updated by the admin page
+  Shared Documents/
+    MemoryBank_User_Database     <- Google Sheet, updated by the admin page
 ```
 
 - **Admin page (`/admin`)**: only admins can open it. `arlo@preacher.co` and `jkbarlow@gmail.com` are built in (`lib/admin.ts`); add more with the `ADMIN_EMAILS` env var. The admin enters first name, last name, sign-in email and picks 1 of the Story folders. That creates `Story_N/First Last`, and adds or updates a row in the sheet.

@@ -37,12 +37,15 @@ export default function SharedDocuments({
   folderId,
   docs,
   email,
+  lockedId = null,
   readOnly = false,
 }: {
   folderId: string;
   docs: SharedDoc[];
   /** The signed-in admin's, which Google has to know them by too. */
   email: string;
+  /** The one file that can't be deleted: the user database. */
+  lockedId?: string | null;
   /** A viewer is looking: documents open as a copy to read, and the buttons say they can't be used. */
   readOnly?: boolean;
 }) {
@@ -288,7 +291,7 @@ export default function SharedDocuments({
                     </a>
                   )}
                   <span className="flex w-10 shrink-0 justify-center">
-                    {doc.mimeType !== "application/vnd.google-apps.folder" && (
+                    {doc.mimeType !== "application/vnd.google-apps.folder" && doc.id !== lockedId && (
                       <button
                         type="button"
                         data-edit
