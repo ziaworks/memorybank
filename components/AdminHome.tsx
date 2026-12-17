@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import AdminBar from "@/components/AdminBar";
 import Headline from "@/components/Headline";
@@ -5,6 +6,7 @@ import PageShell from "@/components/PageShell";
 import WaitingList from "@/components/WaitingList";
 import { addedAdmins, builtInAdmins } from "@/lib/admin";
 import {
+  countStoryFiles,
   isDriveConfigured,
   listAssignments,
   listLooseFolders,
@@ -52,6 +54,25 @@ function Row({
       </Link>
       {children}
     </li>
+  );
+}
+
+/** "[ 123 files ]" beside a MemoryBank's name, once the files have been counted. */
+async function FileCount({
+  counts,
+  ids,
+}: {
+  counts: Promise<Map<string, number> | null>;
+  ids: string[];
+}) {
+  const found = await counts;
+  if (!found) return null;
+  const total = ids.reduce((sum, id) => sum + (found.get(id) ?? 0), 0);
+  return (
+    <span className="whitespace-nowrap">
+      {" "}
+      [ {total.toLocaleString("en-US")} {total === 1 ? "file" : "files"} ]
+    </span>
   );
 }
 
@@ -120,6 +141,12 @@ export default async function AdminHome() {
   // The Admin Folder has its own page.
   const shown = stories.filter((s) => !s.adminProject);
 
+  // Not awaited: counting takes longer, and the page shows without it.
+  const counts = countStoryFiles(shown.map((s) => s.id)).catch((err) => {
+    console.error("[admin] could not count files", err);
+    return null;
+  });
+
   // A folder made for someone with "Add New" is listed inside the folder they
   // started in, not on its own.
   const nested = new Map<string, { in: string; owner: Assignment }>();
@@ -177,7 +204,11 @@ export default async function AdminHome() {
                         href={`/admin/banks/${story.id}`}
                         className="block min-h-12 px-4 py-3 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
                       >
-                        {story.name} <span aria-hidden>›</span>
+                        {story.name}
+                        <Suspense>
+                          <FileCount counts={counts} ids={[story.id, ...inside.map((s) => s.id)]} />
+                        </Suspense>{" "}
+                        <span aria-hidden>›</span>
                       </Link>
                     </h2>
                     {members.length === 0 && inside.length === 0 && folders.length === 0 ? (

@@ -868,6 +868,56 @@ export async function listLooseFolders(storyId: string): Promise<{ id: string; n
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
 }
 
+/**
+ * How many files have been uploaded to each top folder, counting every folder
+ * inside it. Signed releases are made by the app, so they are not counted.
+ */
+export async function countStoryFiles(storyIds: string[]): Promise<Map<string, number>> {
+  const drive = driveClient();
+  const counts = new Map(storyIds.map((id) => [id, 0]));
+  // Which top folder each folder seen so far is inside.
+  const storyOf = new Map(storyIds.map((id) => [id, id]));
+
+  const listChunk = async (parents: string[]): Promise<string[]> => {
+    const found: string[] = [];
+    let pageToken: string | undefined;
+    do {
+      const res = await drive.files.list({
+        q: `(${parents.map((id) => `'${q(id)}' in parents`).join(" or ")}) and trashed=false`,
+        fields: "nextPageToken,files(id,name,mimeType,parents,appProperties)",
+        pageSize: 1000,
+        pageToken,
+        spaces: "drive",
+        supportsAllDrives: true,
+        includeItemsFromAllDrives: true,
+      });
+      for (const f of res.data.files ?? []) {
+        const story = f.parents?.map((id) => storyOf.get(id)).find(Boolean);
+        if (!f.id || !story) continue;
+        if (f.mimeType === FOLDER_MIME) {
+          if (f.appProperties?.kind === RELEASES_KIND || f.name?.trim() === RELEASES_NAME) continue;
+          if (storyOf.has(f.id)) continue;
+          storyOf.set(f.id, story);
+          found.push(f.id);
+        } else if (f.mimeType !== "application/vnd.google-apps.shortcut") {
+          counts.set(story, counts.get(story)! + 1);
+        }
+      }
+      pageToken = res.data.nextPageToken ?? undefined;
+    } while (pageToken);
+    return found;
+  };
+
+  // One level of folders at a time, many folders to a request.
+  let level = storyIds;
+  while (level.length > 0) {
+    const chunks: string[][] = [];
+    for (let i = 0; i < level.length; i += 40) chunks.push(level.slice(i, i + 40));
+    level = (await Promise.all(chunks.map(listChunk))).flat();
+  }
+  return counts;
+}
+
 /* ------------------------------------------------------------------ */
 /* Files                                                               */
 /* ------------------------------------------------------------------ */
