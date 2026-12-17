@@ -851,6 +851,23 @@ export async function listBankFolders(storyId: string): Promise<{ id: string; na
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
 }
 
+/**
+ * Folders in a top folder that belong on the home page beside its people: ones
+ * put there by hand in Drive, and ones left behind by someone who was removed.
+ */
+export async function listLooseFolders(storyId: string): Promise<{ id: string; name: string }[]> {
+  return (await foldersIn(storyId))
+    .filter(
+      (f) =>
+        !f.props.ownerEmail &&
+        !isAdminUploads(f.name, f.props) &&
+        f.props.kind !== RELEASES_KIND &&
+        f.name.trim() !== RELEASES_NAME,
+    )
+    .map(({ id, name }) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+}
+
 /* ------------------------------------------------------------------ */
 /* Files                                                               */
 /* ------------------------------------------------------------------ */

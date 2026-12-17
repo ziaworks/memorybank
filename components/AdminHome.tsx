@@ -7,6 +7,7 @@ import { addedAdmins, builtInAdmins } from "@/lib/admin";
 import {
   isDriveConfigured,
   listAssignments,
+  listLooseFolders,
   listStories,
   type Assignment,
   type Story,
@@ -59,6 +60,7 @@ export default async function AdminHome() {
   let stories: Story[] = [];
   let people: Assignment[] = [];
   let rows: UserRow[] = [];
+  let loose = new Map<string, { id: string; name: string }[]>();
   let setupError: string | null = null;
 
   if (!isDriveConfigured()) {
@@ -66,7 +68,20 @@ export default async function AdminHome() {
   } else {
     try {
       stories = await listStories();
-      [people, rows] = await Promise.all([listAssignments(stories), listUserRows()]);
+      let looseByStory: [string, { id: string; name: string }[]][];
+      [people, rows, looseByStory] = await Promise.all([
+        listAssignments(stories),
+        listUserRows(),
+        Promise.all(
+          stories
+            .filter((s) => !s.adminProject)
+            .map(async (s): Promise<[string, { id: string; name: string }[]]> => [
+              s.id,
+              await listLooseFolders(s.id),
+            ]),
+        ),
+      ]);
+      loose = new Map(looseByStory);
       if (stories.length === 0) {
         setupError = "No Story folders were found inside the MemoryBank root folder.";
       }
@@ -154,6 +169,7 @@ export default async function AdminHome() {
               {sections.map((story) => {
                 const members = people.filter((p) => p.storyId === story.id);
                 const inside = shown.filter((s) => nested.get(s.id)?.in === story.id);
+                const folders = loose.get(story.id) ?? [];
                 return (
                   <section key={story.id} className="panel">
                     <h2 className="panel-head p-0! font-medium [overflow-wrap:anywhere]">
@@ -164,7 +180,7 @@ export default async function AdminHome() {
                         {story.name} <span aria-hidden>›</span>
                       </Link>
                     </h2>
-                    {members.length === 0 && inside.length === 0 ? (
+                    {members.length === 0 && inside.length === 0 && folders.length === 0 ? (
                       <ul>
                         <Row
                           href={`/admin/banks/${story.id}`}
@@ -175,6 +191,15 @@ export default async function AdminHome() {
                     ) : (
                       <ul className="divide-y-2 divide-orange/40">
                         {members.map(personRow)}
+                        {folders.map((f) => (
+                          <Row
+                            key={f.id}
+                            folder
+                            href={`/admin/banks/${f.id}`}
+                            title={f.name}
+                            detail="Folder"
+                          />
+                        ))}
                         {inside.map((folder) => {
                           const there = people.filter((p) => p.storyId === folder.id);
                           return (
