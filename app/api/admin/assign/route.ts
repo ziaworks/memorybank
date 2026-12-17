@@ -17,7 +17,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * Adds a person or moves them to another Story. `role` is "user", "admin" or
  * "viewer"; leave it out to keep what they are. A `storyId` of "new" makes them
  * a folder of their own. An admin does not need a Story: they go in the Admin
- * Folder. A viewer gets no folder at all.
+ * Folder. A viewer gets no folder here: they make their own.
  */
 export async function POST(req: Request) {
   const admin = await requireAdmin();
@@ -85,7 +85,7 @@ export async function POST(req: Request) {
         isAdminEmail(email),
       ]);
       const isViewer = row ? addedViewers([row]).length > 0 : false;
-      if (alreadyAdmin || folder || (row?.Status === "Active" && !isViewer)) {
+      if (alreadyAdmin || (!isViewer && (folder || row?.Status === "Active"))) {
         return NextResponse.json(
           {
             error: `They’re already ${alreadyAdmin ? "an admin" : "a user"}. To make them a viewer, remove them first, then add them again as a viewer.`,
@@ -97,8 +97,7 @@ export async function POST(req: Request) {
         firstName,
         lastName,
         email,
-        story: "",
-        folder: "",
+        ...(folder ? {} : { story: "", folder: "" }),
         status: "Active",
         role,
         updatedBy: admin,
@@ -107,7 +106,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, signInUrl: `${siteOrigin(req.headers.get("host"))}/login` });
     }
     const existing = await findUserRow(email);
-    if (existing && addedViewers([existing]).length > 0) {
+    // A viewer's own MemoryBank can be moved, which names no role.
+    const moving = !role && storyId !== "new" && Boolean(await findUserFolder(email, { fresh: true }));
+    if (existing && addedViewers([existing]).length > 0 && !moving) {
       return NextResponse.json(
         {
           error: `They’re a viewer. To make them ${role === "Admin" ? "an admin" : "a user"}, remove them first, then add them again.`,

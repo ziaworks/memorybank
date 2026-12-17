@@ -25,7 +25,7 @@ export function inviteMessage({ to, firstName, role, url }: Invite) {
     admin:
       "You're set up as an admin, so you will be able to see everyone in your project's folders, add and remove users, and download files and releases.",
     viewer:
-      "You're set up as a viewer, so you will be able to see everyone in your project's folders and view and download their files. You won't be able to change anything.",
+      "You're set up as a viewer, so you will be able to see everyone in your project's folders and view and download their files. You can also create a MemoryBank of your own, but you won't be able to change anyone else's.",
     user: "",
   }[role];
   const title = "See What Memories Can Do";

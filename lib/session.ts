@@ -1,6 +1,6 @@
 import "server-only";
 import { auth } from "@/auth";
-import { canSeeFiles, isViewerEmail, requireAdmin } from "@/lib/admin";
+import { canSeeFiles, requireAdmin } from "@/lib/admin";
 import {
   ADMIN_UPLOADS_NAME,
   ensureAdminUploads,
@@ -29,7 +29,7 @@ export async function getUserContext(): Promise<UserContext> {
   if (!email) return { status: "signed_out" };
   if (!(await hasSigned(email))) return { status: "needs_signup", email };
   const folder = await findUserFolder(email);
-  if (!folder || (await isViewerEmail(email))) return { status: "not_assigned", email };
+  if (!folder) return { status: "not_assigned", email };
   return { status: "ok", email, folder: { id: folder.id, name: folder.name } };
 }
 

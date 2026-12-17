@@ -10,7 +10,12 @@ const hasFiles = (e: DragEvent) => Boolean(e.dataTransfer?.types.includes("Files
  * any file dropped in, opens a message instead of doing what it does for an
  * admin. This is the friendly part: the server refuses viewers' changes itself.
  */
-export default function ViewerLock() {
+export default function ViewerLock({
+  allowDrops = false,
+}: {
+  /** On their own MemoryBank, where dropping files in is theirs to do. */
+  allowDrops?: boolean;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -28,13 +33,13 @@ export default function ViewerLock() {
       if ((e.key === "Enter" || e.key === " ") && marked(e)) refuse(e);
     };
     const dragOver = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
+      if (allowDrops || !hasFiles(e)) return;
       // Without this the browser would open the file instead of dropping it.
       e.preventDefault();
       e.stopImmediatePropagation();
     };
     const drop = (e: DragEvent) => {
-      if (hasFiles(e)) refuse(e);
+      if (!allowDrops && hasFiles(e)) refuse(e);
     };
     // On the window, capturing, so these run ahead of everything on the page.
     window.addEventListener("click", click, true);
@@ -49,7 +54,7 @@ export default function ViewerLock() {
       window.removeEventListener("dragover", dragOver, true);
       window.removeEventListener("drop", drop, true);
     };
-  }, []);
+  }, [allowDrops]);
 
   return (
     <dialog

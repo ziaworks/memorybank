@@ -16,6 +16,7 @@ export default function AdminBar({
   back = false,
   inAdminFolders = false,
   readOnly = false,
+  ownMemoryBank = false,
 }: {
   stories: StoryOption[];
   back?: boolean;
@@ -23,6 +24,8 @@ export default function AdminBar({
   readOnly?: boolean;
   /** Looking at the Admin Folder. */
   inAdminFolders?: boolean;
+  /** This is their own MemoryBank, where even a viewer can drop files in. */
+  ownMemoryBank?: boolean;
 }) {
   const atHome = usePathname() === "/";
   const [open, setOpen] = useState(false);
@@ -109,7 +112,7 @@ export default function AdminBar({
             >
               {inAdminFolders ? "Story Folders" : "Admin Folder"}
             </Link>
-            <Link href="/portal" data-edit onClick={() => setOpen(false)} className={item}>
+            <Link href="/portal" onClick={() => setOpen(false)} className={item}>
               Access My MemoryBank
             </Link>
             <form action={signOutAction}>
@@ -121,7 +124,7 @@ export default function AdminBar({
         )}
       </div>
       {adding && <AddUserDialog stories={stories} onClose={() => setAdding(false)} />}
-      {readOnly && <ViewerLock />}
+      {readOnly && <ViewerLock allowDrops={ownMemoryBank} />}
     </div>
   );
 }

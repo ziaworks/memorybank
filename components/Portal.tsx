@@ -9,15 +9,16 @@ import { signOutAction } from "@/lib/actions";
 import { isDriveConfigured, listStories, type Story } from "@/lib/drive";
 import { familyOf, type Family } from "@/lib/friends";
 import { getUserContext } from "@/lib/session";
-import { ensureAdminMemoryBank, signupName } from "@/lib/signup";
+import { ensureOwnMemoryBank, signupName } from "@/lib/signup";
 
-/** Where someone adds their own memories. Admins reach it from their menu. */
+/** Where someone adds their own memories. Admins and viewers reach it from their menu. */
 export default async function Portal({
   session,
-  admin = false,
+  staff,
 }: {
   session: Session;
-  admin?: boolean;
+  /** Set when it is an admin's or a viewer's own, rather than a user's. */
+  staff?: "Admin" | "Viewer";
 }) {
   let hasFolder = false;
   let notAssigned = false;
@@ -32,11 +33,11 @@ export default async function Portal({
     setupError = "Storage is not configured yet. Add the Drive environment variables (see README).";
   } else {
     try {
-      if (admin) stories = await listStories();
+      if (staff) stories = await listStories();
       const ctx = await getUserContext();
       if (ctx.status === "ok") {
         hasFolder = true;
-        if (!admin) {
+        if (!staff) {
           // Uploading still works if this part can't be loaded.
           family = await familyOf(ctx.folder.id).catch((err) => {
             console.error("[portal] could not load friends and family", err);
@@ -45,10 +46,10 @@ export default async function Portal({
         }
       } else if (ctx.status === "needs_signup") signup = await signupName(ctx.email, session.user);
       else if (ctx.status === "not_assigned") {
-        // An admin who has signed but has no folder gets one now.
-        if (admin) {
+        // An admin or viewer who has signed but has no folder gets one now.
+        if (staff) {
           const name = await signupName(ctx.email, session.user);
-          await ensureAdminMemoryBank({ email: ctx.email, ...name });
+          await ensureOwnMemoryBank({ email: ctx.email, ...name }, staff);
           hasFolder = true;
         } else {
           notAssigned = true;
@@ -66,9 +67,9 @@ export default async function Portal({
 
   return (
     <PageShell>
-      {admin && <AdminBar stories={stories} back />}
+      {staff && <AdminBar stories={stories} back readOnly={staff === "Viewer"} ownMemoryBank />}
       <header className="flex flex-col items-center text-center">
-        <div className={`w-full ${admin ? "mt-5" : ""}`}>
+        <div className={`w-full ${staff ? "mt-5" : ""}`}>
           <Headline size="page" />
         </div>
         <p className="mt-3 max-w-2xl text-balance text-base leading-relaxed [overflow-wrap:anywhere] sm:text-lg">
@@ -100,7 +101,7 @@ export default async function Portal({
             firstName={signup.firstName}
             lastName={signup.lastName}
             signOutAction={signOutAction}
-            backHref={admin ? "/" : undefined}
+            backHref={staff ? "/" : undefined}
           />
         ) : notAssigned ? (
           <section className="panel mx-auto max-w-xl">
@@ -122,7 +123,7 @@ export default async function Portal({
         )}
       </main>
 
-      {!admin && (
+      {!staff && (
         <form action={signOutAction} className="mt-8 flex justify-center">
           <button type="submit" className={navButton}>
             Sign Out

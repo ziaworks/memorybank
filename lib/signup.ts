@@ -2,6 +2,7 @@ import "server-only";
 import {
   assignUser,
   ensureAdminFolder,
+  ensurePersonStory,
   findUserFolder,
   saveSignedRelease,
   type UserIdentity,
@@ -48,34 +49,38 @@ export async function signupName(
   return { firstName: signIn.firstName ?? "", lastName: signIn.lastName ?? "" };
 }
 
-type OwnFolder = { storyId: string; folderName: string };
+type OwnFolder = { storyId: string; folderName: string; role: "Admin" | "Viewer" };
 
 // One at a time per person, so two requests can't both make a folder.
 const making = new Map<string, Promise<OwnFolder>>();
 
 /**
- * An admin's own MemoryBank: the folder they already have, or a new one in
- * the Admin Folder. Admins don't wait for someone else to add them.
+ * An admin's or a viewer's own MemoryBank: the folder they already have, or a
+ * new one. An admin's is made in the Admin Folder, a viewer's in the main folder
+ * like a user's. Neither waits for someone else to add them.
  */
-export function ensureAdminMemoryBank(user: UserIdentity): Promise<OwnFolder> {
+export function ensureOwnMemoryBank(
+  user: UserIdentity,
+  role: OwnFolder["role"],
+): Promise<OwnFolder> {
   const email = user.email.toLowerCase();
   let pending = making.get(email);
   if (!pending) {
     pending = (async () => {
       const existing = await findUserFolder(email, { fresh: true });
-      if (existing) return { storyId: existing.storyId, folderName: existing.name };
-      const shared = await ensureAdminFolder();
-      const placed = await assignUser(user, shared.id, shared);
+      if (existing) return { storyId: existing.storyId, folderName: existing.name, role };
+      const home = role === "Admin" ? await ensureAdminFolder() : await ensurePersonStory(user);
+      const placed = await assignUser(user, home.id, home);
       await upsertUserRow({
         ...user,
         email,
         story: placed.story.name,
         folder: placed.folderName,
         status: "Active",
-        role: "Admin",
+        role,
         updatedBy: email,
       });
-      return { storyId: placed.story.id, folderName: placed.folderName };
+      return { storyId: placed.story.id, folderName: placed.folderName, role };
     })().finally(() => making.delete(email));
     making.set(email, pending);
   }
@@ -91,9 +96,9 @@ export type Signature = {
 
 /**
  * Saves a signed copy of the release to Drive, then records it in the sheet.
- * `admin` is their own MemoryBank, when the person signing is an admin.
+ * `own` is their MemoryBank, when the person signing is an admin or a viewer.
  */
-export async function completeSignup(who: Signature, admin?: OwnFolder): Promise<void> {
+export async function completeSignup(who: Signature, own?: OwnFolder): Promise<void> {
   const email = who.email.toLowerCase();
   const now = new Date().toISOString();
   const name = `${who.firstName} ${who.lastName}`;
@@ -114,7 +119,7 @@ export async function completeSignup(who: Signature, admin?: OwnFolder): Promise
     email,
     `Release - ${name} (${email}) - ${now.slice(0, 10)}`,
     document,
-    admin?.storyId,
+    own?.storyId,
   );
 
   await upsertUserRow({
@@ -123,7 +128,7 @@ export async function completeSignup(who: Signature, admin?: OwnFolder): Promise
     lastName: who.lastName,
     phone: who.phone,
     releaseLink,
-    role: admin ? "Admin" : undefined,
+    role: own?.role,
     updatedBy: email,
   });
   signedAt.set(email, Date.now());

@@ -1,5 +1,5 @@
 import "server-only";
-import { builtInAdmins, canSeeFiles, isAdminEmail } from "@/lib/admin";
+import { builtInAdmins, canSeeFiles, isAdminEmail, isViewerEmail } from "@/lib/admin";
 import {
   assignUser,
   findPersonFolder,
@@ -43,7 +43,9 @@ export type Family = {
 /** The signed-in person's MemoryBank, if they are a user (not an admin) who has one. */
 export async function getInviter(opts: { fresh?: boolean } = {}): Promise<Assignment | null> {
   const ctx = await getUserContext();
-  if (ctx.status !== "ok" || (await isAdminEmail(ctx.email))) return null;
+  if (ctx.status !== "ok" || (await isAdminEmail(ctx.email)) || (await isViewerEmail(ctx.email))) {
+    return null;
+  }
   return findPersonFolder(ctx.folder.id, opts);
 }
 

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { isAdminEmail, isViewerEmail } from "@/lib/admin";
-import { completeSignup, ensureAdminMemoryBank, hasSigned } from "@/lib/signup";
+import { completeSignup, ensureOwnMemoryBank, hasSigned } from "@/lib/signup";
 
 /** Digits with the usual punctuation, e.g. "+1 (505) 555-0123". */
 function isPhone(value: string): boolean {
@@ -14,7 +14,6 @@ export async function POST(req: Request) {
   // The email always comes from the sign-in, never from the form.
   const email = session?.user?.email?.toLowerCase();
   if (!email) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-  if (await isViewerEmail(email)) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
 
   try {
     const body = (await req.json()) as {
@@ -42,10 +41,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Tick the box to agree to the release." }, { status: 400 });
     }
 
-    // An admin's MemoryBank is made as they sign, so the release is filed in it.
-    const own = (await isAdminEmail(email))
-      ? await ensureAdminMemoryBank({ email, firstName, lastName })
-      : undefined;
+    // An admin's or viewer's MemoryBank is made as they sign, so the release is filed in it.
+    const role = (await isAdminEmail(email))
+      ? "Admin"
+      : (await isViewerEmail(email))
+        ? "Viewer"
+        : null;
+    const own = role ? await ensureOwnMemoryBank({ email, firstName, lastName }, role) : undefined;
     if (!(await hasSigned(email))) {
       await completeSignup({ email, firstName, lastName, phone }, own);
     }

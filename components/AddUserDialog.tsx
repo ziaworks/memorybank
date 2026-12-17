@@ -16,7 +16,7 @@ const ROLES: Record<Role, { label: string; heading: string; about: string }> = {
     label: "Viewer",
     heading: "Viewer Added",
     about:
-      "Viewers can see what admins see, and view and download files. They can’t upload, delete, add people or change anything.",
+      "Viewers can see what admins see, and view and download files. They can make a MemoryBank of their own, but can’t change anything else.",
   },
   admin: {
     label: "Admin",
