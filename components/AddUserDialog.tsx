@@ -14,8 +14,6 @@ type Added = {
   summary: string;
   /** Why the invite email didn't go out, if it didn't. */
   inviteError: string | null;
-  /** The sign-in page, to send them by hand. */
-  url: string;
 };
 
 /** Pop-up where an admin adds a regular user or another admin. */
@@ -80,7 +78,6 @@ export default function AddUserDialog({
         admin: asAdmin,
         summary: summary.filter(Boolean).join(" "),
         inviteError,
-        url: r.signInUrl ?? `${window.location.origin}/login`,
       });
       setCopied(false);
       setForm({ firstName: "", lastName: "", email: "", storyId: form.storyId });
@@ -101,6 +98,9 @@ export default function AddUserDialog({
       link.current?.select();
     }
   }
+
+  // The pop-up only ever opens in the browser, so the address is known.
+  const signInUrl = typeof window === "undefined" ? "" : `${window.location.origin}/login`;
 
   const choice = (on: boolean) =>
     `flex min-h-11 cursor-pointer items-center justify-center border-2 border-orange font-bold has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-orange-ink ${
@@ -134,32 +134,23 @@ export default function AddUserDialog({
               The invite email was sent to <strong>{added.email}</strong>.
             </p>
           )}
-          <div>
-            <label htmlFor="sign-in-link" className="label mb-1 block">
-              Link to share with them
-            </label>
-            <input
-              id="sign-in-link"
-              ref={link}
-              readOnly
-              value={added.url}
-              onFocus={(e) => e.target.select()}
-              className={field}
-            />
-            <p className="mt-2 text-sm leading-relaxed [overflow-wrap:anywhere]">
-              It opens the sign-in page. They sign in with {added.email} to reach their MemoryBank.
-            </p>
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              autoFocus
+              onClick={() => setAdded(null)}
+              className={primaryButton}
+            >
+              Add Another
+            </button>
+            <button
+              type="button"
+              onClick={() => dialog.current?.close()}
+              className={`${primaryButton} bg-cream!`}
+            >
+              Close
+            </button>
           </div>
-          <button type="button" autoFocus onClick={() => copy(added.url)} className={primaryButton}>
-            {copied ? "Link copied ✓" : "Copy link"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setAdded(null)}
-            className={`${primaryButton} bg-cream!`}
-          >
-            Add another
-          </button>
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-4 px-3 py-4 sm:p-5">
@@ -250,17 +241,45 @@ export default function AddUserDialog({
           <button type="submit" disabled={saving} className={primaryButton}>
             {saving ? "Adding and inviting…" : "Add and Invite New User"}
           </button>
+          <div className="border-t-2 border-orange/40 pt-4">
+            <label htmlFor="sign-in-link" className="label mb-1 block">
+              Invite link
+            </label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                id="sign-in-link"
+                ref={link}
+                readOnly
+                value={signInUrl}
+                onFocus={(e) => e.target.select()}
+                className={`${field} min-w-0 sm:flex-1`}
+              />
+              <button
+                type="button"
+                onClick={() => copy(signInUrl)}
+                className={`${primaryButton} bg-cream! sm:w-auto! sm:shrink-0`}
+              >
+                {copied ? "Link Copied ✓" : "Copy Invite Link"}
+              </button>
+            </div>
+            <p className="mt-2 text-sm leading-relaxed">
+              To send by text or message. It opens the sign-in page, and works for them once
+              they&rsquo;ve been added.
+            </p>
+          </div>
         </form>
       )}
-      <div className="pb-3 text-center">
-        <button
-          type="button"
-          onClick={() => dialog.current?.close()}
-          className={`label min-h-11 px-3 text-sm hover:underline ${focusRing}`}
-        >
-          {added ? "Done" : "Close"}
-        </button>
-      </div>
+      {!added && (
+        <div className="pb-3 text-center">
+          <button
+            type="button"
+            onClick={() => dialog.current?.close()}
+            className={`label min-h-11 px-3 text-sm hover:underline ${focusRing}`}
+          >
+            Close
+          </button>
+        </div>
+      )}
     </dialog>
   );
 }
