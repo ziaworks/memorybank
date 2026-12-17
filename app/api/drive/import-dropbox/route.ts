@@ -3,6 +3,7 @@ import type { ReadableStream as NodeWebStream } from "node:stream/web";
 import { NextResponse } from "next/server";
 import { saveStream } from "@/lib/drive";
 import { getUploadTarget } from "@/lib/session";
+import { withUploader } from "@/lib/uploaderName";
 
 export const maxDuration = 300;
 
@@ -94,7 +95,7 @@ export async function POST(req: Request) {
     try {
       const saved = await saveStream({
         folderId: target.folder.id,
-        name: cleanName,
+        name: withUploader(cleanName, target.uploader),
         mimeType: res.headers.get("content-type") ?? "application/octet-stream",
         body: stream,
       });

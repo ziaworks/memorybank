@@ -10,6 +10,7 @@ import {
   findUserFolder,
 } from "@/lib/drive";
 import { hasSigned } from "@/lib/signup";
+import { uploaderName } from "@/lib/uploaderName";
 
 export type UserContext =
   | { status: "signed_out" }
@@ -33,7 +34,8 @@ export async function getUserContext(): Promise<UserContext> {
 }
 
 export type UploadTarget =
-  | { ok: true; folder: { id: string; name: string } }
+  /** `uploader`: the name added to the end of the file's name. */
+  | { ok: true; folder: { id: string; name: string }; uploader: string }
   | { ok: false; status: number; error: string };
 
 /**
@@ -59,13 +61,22 @@ export async function getUploadTarget({
       : Boolean(await findBank(id));
     if (!open) return { ok: false, status: 404, error: "That MemoryBank was not found" };
     const uploads = await ensureAdminUploads(id);
-    return { ok: true, folder: { id: uploads, name: ADMIN_UPLOADS_NAME } };
+    return {
+      ok: true,
+      folder: { id: uploads, name: ADMIN_UPLOADS_NAME },
+      uploader: await uploaderName(admin),
+    };
   }
   if (adminFolderId !== undefined) {
-    if (!(await requireAdmin())) return { ok: false, status: 403, error: "Not allowed" };
+    const admin = await requireAdmin();
+    if (!admin) return { ok: false, status: 403, error: "Not allowed" };
     const folder = await findSharedFolder(String(adminFolderId));
     if (!folder) return { ok: false, status: 404, error: "That folder was not found" };
-    return { ok: true, folder: { id: folder.id, name: folder.trail.at(-1)!.name } };
+    return {
+      ok: true,
+      folder: { id: folder.id, name: folder.trail.at(-1)!.name },
+      uploader: await uploaderName(admin),
+    };
   }
   const ctx = await getUserContext();
   if (ctx.status === "signed_out") return { ok: false, status: 401, error: "Not signed in" };
@@ -73,5 +84,5 @@ export async function getUploadTarget({
     return { ok: false, status: 403, error: "Finish signing up first" };
   if (ctx.status === "not_assigned")
     return { ok: false, status: 403, error: "Your account has not been set up yet" };
-  return { ok: true, folder: ctx.folder };
+  return { ok: true, folder: ctx.folder, uploader: await uploaderName(ctx.email) };
 }

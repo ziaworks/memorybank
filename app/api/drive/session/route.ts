@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createUploadSession } from "@/lib/drive";
 import { getUploadTarget } from "@/lib/session";
+import { withUploader } from "@/lib/uploaderName";
 
 const MAX_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB per file
 
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
     const origin = req.headers.get("origin") ?? new URL(req.url).origin;
     const uploadUrl = await createUploadSession({
       folderId: target.folder.id,
-      name,
+      name: withUploader(name, target.uploader),
       mimeType: body.mimeType || "application/octet-stream",
       size,
       origin,
