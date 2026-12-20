@@ -1,3 +1,4 @@
+import { canonicalEmail, sameEmail } from "@/lib/email";
 import "server-only";
 import { addedAdmins, builtInAdmins } from "@/lib/admin";
 import { ensureSharedDocs, ownerAuth, q } from "@/lib/drive";
@@ -38,7 +39,7 @@ async function permissionsOf(fileId: string): Promise<Permission[]> {
 }
 
 const byEmail = (permissions: Permission[], email: string) =>
-  permissions.find((p) => p.emailAddress?.toLowerCase() === email.toLowerCase());
+  permissions.find((p) => p.emailAddress && sameEmail(p.emailAddress, email));
 
 export type Sharing = {
   /** Who can edit in Drive. */
@@ -53,10 +54,10 @@ export async function shareDocs(emails: string[]): Promise<Sharing> {
   const permissions = await permissionsOf(folder);
   const editors = permissions
     .filter((p) => p.emailAddress && EDITORS.includes(p.role))
-    .map((p) => p.emailAddress!.toLowerCase());
+    .map((p) => canonicalEmail(p.emailAddress));
   const failed: string[] = [];
   for (const email of new Set(emails.map((e) => e.toLowerCase()))) {
-    if (editors.includes(email)) continue;
+    if (editors.includes(canonicalEmail(email))) continue;
     const res = await driveFetch(
       `${FILES}/${folder}/permissions?supportsAllDrives=true&sendNotificationEmail=false`,
       { method: "POST", body: JSON.stringify({ type: "user", role: "writer", emailAddress: email }) },

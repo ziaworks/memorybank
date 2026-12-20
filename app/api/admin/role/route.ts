@@ -1,5 +1,6 @@
+import { sameEmail } from "@/lib/email";
 import { NextResponse } from "next/server";
-import { builtInAdmins, clearAdminCache, requireAdmin } from "@/lib/admin";
+import { isBuiltInAdmin, clearAdminCache, requireAdmin } from "@/lib/admin";
 import { unshareDocs } from "@/lib/docs";
 import { assignUser, ensurePersonStory, listAssignments, listStories } from "@/lib/drive";
 import { findUserRow, upsertUserRow } from "@/lib/sheet";
@@ -16,13 +17,13 @@ export async function POST(req: Request) {
     const body = (await req.json()) as { email?: string };
     const email = (body.email ?? "").trim().toLowerCase();
     if (!email) return NextResponse.json({ error: "Missing email." }, { status: 400 });
-    if (email === admin) {
+    if (sameEmail(email, admin)) {
       return NextResponse.json(
         { error: "You can't remove your own admin access." },
         { status: 400 },
       );
     }
-    if (builtInAdmins().includes(email)) {
+    if (isBuiltInAdmin(email)) {
       return NextResponse.json(
         { error: "That admin is built in and can't be removed here." },
         { status: 400 },
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
 
     const row = await findUserRow(email);
     const stories = await listStories();
-    const assigned = (await listAssignments(stories)).find((a) => a.email.toLowerCase() === email);
+    const assigned = (await listAssignments(stories)).find((a) => sameEmail(a.email, email));
     if (!row && !assigned) {
       return NextResponse.json({ error: "That person was not found." }, { status: 404 });
     }

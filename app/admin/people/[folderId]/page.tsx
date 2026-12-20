@@ -4,7 +4,7 @@ import AdminUploads from "@/components/AdminUploads";
 import FileBrowser from "@/components/FileBrowser";
 import PageShell from "@/components/PageShell";
 import PersonActions from "@/components/PersonActions";
-import { addedAdmins, builtInAdmins, canSeeFiles, requireStaffPage } from "@/lib/admin";
+import { addedAdmins, canSeeFiles, isBuiltInAdmin, requireStaffPage } from "@/lib/admin";
 import {
   findPersonFolder,
   listAdminUploads,
@@ -39,7 +39,7 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
       return null;
     }),
   ]);
-  const isBuiltIn = builtInAdmins().includes(email);
+  const isBuiltIn = isBuiltInAdmin(email);
   const isAdmin = isBuiltIn || (row ? addedAdmins([row]).length > 0 : false);
   const inAdminFolder = stories.some((s) => s.id === person.storyId && s.adminProject);
   const release = row?.["Release Link"];

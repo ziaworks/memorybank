@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { isAuthConfigured } from "@/lib/config";
 import { isDriveConfigured } from "@/lib/drive";
+import { canonicalEmail, sameEmail } from "@/lib/email";
 import { listUserRows, type UserRow } from "@/lib/sheet";
 
 /** Built-in admins. More can be listed in the ADMIN_EMAILS env var (comma separated). */
@@ -15,6 +16,11 @@ export function builtInAdmins(): string[] {
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
   return [...new Set([...DEFAULT_ADMINS, ...fromEnv])];
+}
+
+/** Whether `email` is one of the built-in admins, however a Gmail address is spelled. */
+export function isBuiltInAdmin(email?: string | null): boolean {
+  return builtInAdmins().some((admin) => sameEmail(admin, email));
 }
 
 /** Admins added from the admin page: the rows marked "Admin" in the user database. */
@@ -32,7 +38,13 @@ export function addedViewers(rows: UserRow[]): string[] {
 }
 
 const CACHE_MS = 15_000;
-let cached: { at: number; admins: Set<string>; viewers: Set<string> } | null = null;
+// The sets hold canonical addresses, so any spelling of a Gmail address is found.
+let cached: {
+  at: number;
+  admins: Set<string>;
+  viewers: Set<string>;
+  adminList: string[];
+} | null = null;
 
 export function clearAdminCache() {
   cached = null;
@@ -42,7 +54,12 @@ export function clearAdminCache() {
 async function cachedRoles() {
   if (!cached || Date.now() - cached.at > CACHE_MS) {
     const rows = await listUserRows();
-    cached = { at: Date.now(), admins: new Set(addedAdmins(rows)), viewers: new Set(addedViewers(rows)) };
+    cached = {
+      at: Date.now(),
+      admins: new Set(addedAdmins(rows).map(canonicalEmail)),
+      viewers: new Set(addedViewers(rows).map(canonicalEmail)),
+      adminList: addedAdmins(rows),
+    };
   }
   return cached;
 }
@@ -50,10 +67,10 @@ async function cachedRoles() {
 export async function isAdminEmail(email?: string | null): Promise<boolean> {
   const wanted = email?.toLowerCase();
   if (!wanted) return false;
-  if (builtInAdmins().includes(wanted)) return true;
+  if (isBuiltInAdmin(wanted)) return true;
   if (!isDriveConfigured()) return false;
   try {
-    return (await cachedRoles()).admins.has(wanted);
+    return (await cachedRoles()).admins.has(canonicalEmail(wanted));
   } catch (err) {
     // Without the sheet, only the built-in admins get in.
     console.error("[admin] could not read the admin list", err);
@@ -63,10 +80,11 @@ export async function isAdminEmail(email?: string | null): Promise<boolean> {
 
 export async function isViewerEmail(email?: string | null): Promise<boolean> {
   const wanted = email?.toLowerCase();
-  if (!wanted || builtInAdmins().includes(wanted) || !isDriveConfigured()) return false;
+  if (!wanted || isBuiltInAdmin(wanted) || !isDriveConfigured()) return false;
   try {
     const roles = await cachedRoles();
-    return roles.viewers.has(wanted) && !roles.admins.has(wanted);
+    const key = canonicalEmail(wanted);
+    return roles.viewers.has(key) && !roles.admins.has(key);
   } catch (err) {
     console.error("[admin] could not read the viewer list", err);
     return false;
@@ -79,24 +97,26 @@ export async function isViewerEmail(email?: string | null): Promise<boolean> {
  * the admin list can't be read.
  */
 export async function canSeeFiles(viewer: string, owner: string): Promise<boolean> {
-  const wanted = owner.toLowerCase();
-  if (wanted === viewer.toLowerCase()) return true;
-  if (builtInAdmins().includes(wanted)) return false;
-  return !(await cachedRoles()).admins.has(wanted);
+  if (sameEmail(owner, viewer)) return true;
+  if (isBuiltInAdmin(owner)) return false;
+  return !(await cachedRoles()).admins.has(canonicalEmail(owner));
 }
 
 /** Every admin's address: the built-in ones and those added on the admin page. */
 export async function adminEmails(): Promise<string[]> {
-  const all = new Set(builtInAdmins());
+  // One address per person, however a Gmail address is spelled.
+  const all = new Map(builtInAdmins().map((email) => [canonicalEmail(email), email]));
   if (isDriveConfigured()) {
     try {
-      for (const email of (await cachedRoles()).admins) all.add(email);
+      for (const email of (await cachedRoles()).adminList) {
+        if (!all.has(canonicalEmail(email))) all.set(canonicalEmail(email), email);
+      }
     } catch (err) {
       // The built-in admins still hear about it.
       console.error("[admin] could not read the admin list", err);
     }
   }
-  return [...all];
+  return [...all.values()];
 }
 
 /** The signed-in admin's email, or null if signed out / not an admin. */

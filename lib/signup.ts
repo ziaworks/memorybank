@@ -1,3 +1,4 @@
+import { canonicalEmail } from "@/lib/email";
 import "server-only";
 import {
   assignUser,
@@ -27,11 +28,12 @@ const signedAt = new Map<string, number>();
 
 export async function hasSigned(rawEmail: string): Promise<boolean> {
   const email = rawEmail.toLowerCase();
-  const at = signedAt.get(email);
+  const key = canonicalEmail(email);
+  const at = signedAt.get(key);
   if (at && Date.now() - at < CACHE_MS) return true;
   const row = await findUserRow(email);
   if (!row?.["Release Link"]) return false;
-  signedAt.set(email, Date.now());
+  signedAt.set(key, Date.now());
   return true;
 }
 
@@ -64,7 +66,8 @@ export function ensureOwnMemoryBank(
   role: OwnFolder["role"],
 ): Promise<OwnFolder> {
   const email = user.email.toLowerCase();
-  let pending = making.get(email);
+  const key = canonicalEmail(email);
+  let pending = making.get(key);
   if (!pending) {
     pending = (async () => {
       const existing = await findUserFolder(email, { fresh: true });
@@ -81,8 +84,8 @@ export function ensureOwnMemoryBank(
         updatedBy: email,
       });
       return { storyId: placed.story.id, folderName: placed.folderName, role };
-    })().finally(() => making.delete(email));
-    making.set(email, pending);
+    })().finally(() => making.delete(key));
+    making.set(key, pending);
   }
   return pending;
 }

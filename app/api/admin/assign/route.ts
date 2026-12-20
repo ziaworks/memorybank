@@ -1,3 +1,4 @@
+import { sameEmail } from "@/lib/email";
 import { NextResponse } from "next/server";
 import { addedViewers, clearAdminCache, isAdminEmail, requireAdmin } from "@/lib/admin";
 import {
@@ -53,7 +54,7 @@ export async function POST(req: Request) {
     if (!storyId && role !== "Admin" && role !== "Viewer") {
       return NextResponse.json({ error: "Choose a Story folder." }, { status: 400 });
     }
-    if ((role === "User" || role === "Viewer") && email === admin) {
+    if ((role === "User" || role === "Viewer") && sameEmail(email, admin)) {
       return NextResponse.json(
         { error: "You can't remove your own admin access." },
         { status: 400 },

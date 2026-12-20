@@ -1,3 +1,4 @@
+import { canonicalEmail } from "@/lib/email";
 import "server-only";
 import { auth as gauth, drive as gdrive } from "@googleapis/drive";
 import { sheets as gsheets } from "@googleapis/sheets";
@@ -89,6 +90,8 @@ function colLetter(index: number): string {
 }
 
 const norm = (s: unknown) => String(s ?? "").trim().toLowerCase();
+// Two spellings of one Gmail address are one person.
+const key = canonicalEmail;
 
 /** `rows` includes the header row. */
 type Tab = { sheetId: number; title: string; header: string[]; rows: string[][] };
@@ -134,7 +137,18 @@ async function readSheet() {
 function rowFor(tab: Tab, email: string): number {
   const column = columnOf(tab.header, "Email");
   if (column < 0) return -1;
-  return tab.rows.findIndex((row, r) => r > 0 && norm(row[column]) === norm(email));
+  const status = columnOf(tab.header, "Status");
+  const mine = tab.rows.flatMap((row, r) => (r > 0 && key(row[column]) === key(email) ? [r] : []));
+  // A row that says "Removed" gives way to a live row for the same mailbox, then the exact spelling.
+  const live = (r: number) => norm(tab.rows[r][status]) !== "removed";
+  const exact = (r: number) => norm(tab.rows[r][column]) === norm(email);
+  return (
+    mine.find((r) => live(r) && exact(r)) ??
+    mine.find(live) ??
+    mine.find(exact) ??
+    mine[0] ??
+    -1
+  );
 }
 
 /** One row of the sheet, keyed by column heading. */
@@ -151,7 +165,17 @@ export async function listUserRows(): Promise<UserRow[]> {
 
 /** The row for `email`, or null if there is none. */
 export async function findUserRow(email: string): Promise<UserRow | null> {
-  return (await listUserRows()).find((row) => norm(row.Email) === norm(email)) ?? null;
+  const mine = (await listUserRows()).filter((row) => key(row.Email) === key(email));
+  // A row that says "Removed" gives way to a live row for the same mailbox, then the exact spelling.
+  const live = (row: UserRow) => norm(row.Status) !== "removed";
+  const exact = (row: UserRow) => norm(row.Email) === norm(email);
+  return (
+    mine.find((row) => live(row) && exact(row)) ??
+    mine.find(live) ??
+    mine.find(exact) ??
+    mine[0] ??
+    null
+  );
 }
 
 /**
@@ -160,12 +184,13 @@ export async function findUserRow(email: string): Promise<UserRow | null> {
  */
 export async function syncStoryNames(current: Map<string, string>): Promise<void> {
   const { sheets, spreadsheetId, tabs } = await readSheet();
+  const byPerson = new Map([...current].map(([email, name]) => [key(email), name]));
   const data = tabs.flatMap((tab) => {
     const emailColumn = columnOf(tab.header, "Email");
     const storyColumn = columnOf(tab.header, "Assigned to");
     if (emailColumn < 0 || storyColumn < 0) return [];
     return tab.rows.flatMap((row, r) => {
-      const name = r > 0 ? current.get(norm(row[emailColumn])) : undefined;
+      const name = r > 0 ? byPerson.get(key(row[emailColumn])) : undefined;
       if (name === undefined || (row[storyColumn] ?? "").trim() === name.trim()) return [];
       return [{ range: inTab(tab, `${colLetter(storyColumn)}${r + 1}`), values: [[name]] }];
     });
@@ -209,7 +234,8 @@ export async function upsertUserRow(rec: SheetRecord): Promise<void> {
   const values: Record<Header, string | undefined> = {
     "First Name": rec.firstName,
     "Last Name": rec.lastName,
-    Email: rec.email.toLowerCase(),
+    // A person already in the sheet keeps the spelling they were added with.
+    Email: found[0]?.row.Email?.trim().toLowerCase() || rec.email.toLowerCase(),
     "Assigned to": rec.story,
     Folder: rec.folder,
     Status: rec.status,

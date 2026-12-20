@@ -1,5 +1,6 @@
 import "server-only";
-import { builtInAdmins, canSeeFiles, isAdminEmail, isViewerEmail } from "@/lib/admin";
+import { canSeeFiles, isAdminEmail, isBuiltInAdmin, isViewerEmail } from "@/lib/admin";
+import { canonicalEmail, sameEmail } from "@/lib/email";
 import {
   assignUser,
   findPersonFolder,
@@ -53,7 +54,7 @@ export async function getInviter(opts: { fresh?: boolean } = {}): Promise<Assign
 async function listFriends(inviter: Assignment): Promise<Friend[]> {
   const me = inviter.email.toLowerCase();
   const [invitees, rows] = await Promise.all([listInvitees(me), listUserRows()]);
-  const rowOf = new Map(rows.map((r) => [r.Email?.toLowerCase(), r]));
+  const rowOf = new Map(rows.map((r) => [canonicalEmail(r.Email), r]));
   const friends = await Promise.all(
     invitees.map(async (p): Promise<Friend | null> => {
       // Someone since made an admin has a private MemoryBank.
@@ -62,7 +63,7 @@ async function listFriends(inviter: Assignment): Promise<Friend[]> {
         folderId: p.folderId,
         email: p.email,
         name: `${p.firstName} ${p.lastName}`.trim() || p.folderName,
-        joined: Boolean(rowOf.get(p.email.toLowerCase())?.["Release Link"]),
+        joined: Boolean(rowOf.get(canonicalEmail(p.email))?.["Release Link"]),
         fileCount: (await listUserFiles(p.folderId)).length,
       };
     }),
@@ -111,17 +112,18 @@ export async function inviteFriend(
 ): Promise<{ folderId: string }> {
   const email = friend.email.toLowerCase();
   const me = inviter.email.toLowerCase();
-  if (inviting.has(email)) throw new InviteError("That invite is already being sent.");
-  inviting.add(email);
+  const key = canonicalEmail(email);
+  if (inviting.has(key)) throw new InviteError("That invite is already being sent.");
+  inviting.add(key);
   try {
     const invited = await listInvitees(me);
-    if (invited.some((p) => p.email.toLowerCase() === email)) {
+    if (invited.some((p) => sameEmail(p.email, email))) {
       throw new InviteError("You’ve already invited them.");
     }
     // Someone already in MemoryBank is never moved or added again from here:
     // that would show their files to whoever typed their email.
     if (
-      builtInAdmins().includes(email) ||
+      isBuiltInAdmin(email) ||
       (await findUserRow(email)) ||
       (await findUserFolder(email, { fresh: true }))
     ) {
@@ -150,6 +152,6 @@ export async function inviteFriend(
     }
     return { folderId: placed.folderId };
   } finally {
-    inviting.delete(email);
+    inviting.delete(key);
   }
 }

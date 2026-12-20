@@ -4,6 +4,7 @@ import AdminBar from "@/components/AdminBar";
 import Headline from "@/components/Headline";
 import PageShell from "@/components/PageShell";
 import WaitingList from "@/components/WaitingList";
+import { canonicalEmail } from "@/lib/email";
 import { addedAdmins, builtInAdmins } from "@/lib/admin";
 import {
   countStoryFiles,
@@ -113,10 +114,10 @@ export default async function AdminHome({ readOnly = false }: { readOnly?: boole
     }
   }
 
-  const known = new Map(rows.map((r) => [r.Email?.toLowerCase(), r]));
+  const known = new Map(rows.map((r) => [canonicalEmail(r.Email), r]));
 
   // The screens read Story names from Drive; the spreadsheet has to be told.
-  const storyOf = new Map(people.map((p) => [p.email.toLowerCase(), p.storyName]));
+  const storyOf = new Map(people.map((p) => [canonicalEmail(p.email), p.storyName]));
   const outOfDate = [...storyOf].some(([email, name]) => {
     const row = known.get(email);
     return row && row["Assigned to"] !== name.trim();
@@ -129,12 +130,12 @@ export default async function AdminHome({ readOnly = false }: { readOnly?: boole
       console.error("[admin] could not update Story names in the sheet", err);
     }
   }
-  const adminEmails = [...builtInAdmins(), ...addedAdmins(rows)];
+  const adminEmails = [...builtInAdmins(), ...addedAdmins(rows)].map(canonicalEmail);
 
-  const placed = new Set(people.map((p) => p.email.toLowerCase()));
+  const placed = new Set(people.map((p) => canonicalEmail(p.email)));
   const waiting = rows
     .filter((r) => {
-      const email = r.Email?.toLowerCase();
+      const email = canonicalEmail(r.Email);
       return email && r.Status === "Pending" && !placed.has(email) && !adminEmails.includes(email);
     })
     .map((r) => ({ email: r.Email, firstName: r["First Name"], lastName: r["Last Name"] }));

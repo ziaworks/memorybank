@@ -1,3 +1,4 @@
+import { canonicalEmail, isGmailAddress, sameEmail } from "@/lib/email";
 import "server-only";
 import { auth as gauth, drive as gdrive } from "@googleapis/drive";
 import { canDownload } from "@/lib/format";
@@ -333,18 +334,27 @@ export const memoryBankName = (name: string) => `${name}'s MemoryBank`;
  * "First Last's MemoryBank" in the main folder, for someone added without
  * choosing a Story. Reuses the one made for them before, if there is one.
  */
-export async function ensurePersonStory(user: UserIdentity): Promise<Story> {
+export function ensurePersonStory(user: UserIdentity): Promise<Story> {
   const email = user.email.toLowerCase();
-  const stories = await listStories();
-  const mine = stories.find((s) => s.rootFor === email && !s.adminProject);
-  if (mine) return mine;
+  return oneAtATime(`story:${canonicalEmail(email)}`, async () => {
+    const stories = await listStories();
+    const mine = stories.find((s) => sameEmail(s.rootFor, email) && !s.adminProject);
+    if (mine) return mine;
+    // Made a moment ago, and perhaps not listed yet.
+    const lately = madeStories.get(canonicalEmail(email));
+    if (lately && Date.now() - lately.at < JUST_MADE_MS) return lately.story;
 
-  const base = memoryBankName(folderNameFor(user));
-  let name = base;
-  for (let n = 2; stories.some((s) => sameName(s.name, name)); n++) name = `${base} (${n})`;
-  const id = await createFolder(name, requireEnv("DRIVE_ROOT_FOLDER_ID"), { rootFor: email });
-  return { id, name, adminProject: false, rootFor: email };
+    const base = memoryBankName(folderNameFor(user));
+    let name = base;
+    for (let n = 2; stories.some((s) => sameName(s.name, name)); n++) name = `${base} (${n})`;
+    const id = await createFolder(name, requireEnv("DRIVE_ROOT_FOLDER_ID"), { rootFor: email });
+    const story: Story = { id, name, adminProject: false, rootFor: email };
+    madeStories.set(canonicalEmail(email), { at: Date.now(), story });
+    return story;
+  });
 }
+// Stories made a moment ago, which Drive may not list yet.
+const madeStories = new Map<string, { at: number; story: Story }>();
 
 /* ------------------------------------------------------------------ */
 /* Signed releases: kept in a "Releases and Contracts" folder in the   */
@@ -401,10 +411,13 @@ export async function saveSignedRelease(
 }
 
 /** Brings a person's signed releases to the Story they are in now. */
-async function moveReleases(email: string, storyId: string): Promise<void> {
+async function moveReleases(emails: string[], storyId: string): Promise<void> {
   const drive = driveClient();
+  const whose = emails
+    .map((email) => `appProperties has { key='releaseFor' and value='${q(email)}' }`)
+    .join(" or ");
   const res = await drive.files.list({
-    q: `trashed=false and appProperties has { key='releaseFor' and value='${q(email)}' }`,
+    q: `trashed=false and (${whose})`,
     fields: "files(id,parents)",
     pageSize: 100,
     spaces: "drive",
@@ -431,30 +444,64 @@ async function moveReleases(email: string, storyId: string): Promise<void> {
 /* Per-user folders: Story_N / "First Last", matched by owner email.   */
 /* ------------------------------------------------------------------ */
 
-type FolderHit = { id: string; name: string; storyId: string };
+/** `email` is how their folder spells it, which may differ from how they sign in. */
+type FolderHit = { id: string; name: string; storyId: string; email?: string };
 
 // Short-lived cache so each upload request does not re-query Drive.
 const CACHE_MS = 30_000;
 const folderCache = new Map<string, { at: number; value: FolderHit | null }>();
+// Folders made a moment ago, which Drive may not list yet. Without this, two
+// invites sent together could each decide the person has no folder.
+const JUST_MADE_MS = 2 * 60_000;
+const justMade = new Map<string, { at: number; value: FolderHit }>();
 
 export function clearFolderCache(email?: string) {
-  if (email) folderCache.delete(email.toLowerCase());
-  else folderCache.clear();
+  if (email) {
+    folderCache.delete(canonicalEmail(email));
+    justMade.delete(canonicalEmail(email));
+  } else {
+    folderCache.clear();
+    justMade.clear();
+  }
+}
+
+// One at a time per key, so two requests can't both decide something is missing and make it.
+const queues = new Map<string, Promise<unknown>>();
+function oneAtATime<T>(key: string, job: () => Promise<T>): Promise<T> {
+  const run = (queues.get(key) ?? Promise.resolve()).catch(() => {}).then(job);
+  queues.set(key, run);
+  const done = () => {
+    if (queues.get(key) === run) queues.delete(key);
+  };
+  run.then(done, done);
+  return run;
 }
 
 async function queryUserFolder(email: string): Promise<FolderHit | null> {
   const drive = driveClient();
   const res = await drive.files.list({
     q: `mimeType='${FOLDER_MIME}' and trashed=false and appProperties has { key='ownerEmail' and value='${q(email)}' }`,
-    fields: "files(id,name,parents)",
+    fields: "files(id,name,parents,appProperties)",
     pageSize: 1,
     spaces: "drive",
     supportsAllDrives: true,
     includeItemsFromAllDrives: true,
   });
   const f = res.data.files?.[0];
-  if (!f?.id) return null;
-  return { id: f.id, name: f.name ?? "", storyId: f.parents?.[0] ?? "" };
+  if (f?.id) {
+    return {
+      id: f.id,
+      name: f.name ?? "",
+      storyId: f.parents?.[0] ?? "",
+      email: f.appProperties?.ownerEmail,
+    };
+  }
+  // A Gmail address can be spelled several ways. Their folder may use another.
+  if (!isGmailAddress(email)) return null;
+  const twin = (await listAssignments()).find((a) => sameEmail(a.email, email));
+  return twin
+    ? { id: twin.folderId, name: twin.folderName, storyId: twin.storyId, email: twin.email }
+    : null;
 }
 
 /** The user's assigned folder, or null if the admin has not assigned them. */
@@ -463,10 +510,14 @@ export async function findUserFolder(
   opts: { fresh?: boolean } = {},
 ): Promise<FolderHit | null> {
   const email = rawEmail.toLowerCase();
-  const cached = folderCache.get(email);
+  const key = canonicalEmail(email);
+  const cached = folderCache.get(key);
   if (!opts.fresh && cached && Date.now() - cached.at < CACHE_MS) return cached.value;
-  const value = await queryUserFolder(email);
-  folderCache.set(email, { at: Date.now(), value });
+  const recent = justMade.get(key);
+  const value =
+    (await queryUserFolder(email)) ??
+    (recent && Date.now() - recent.at < JUST_MADE_MS ? recent.value : null);
+  folderCache.set(key, { at: Date.now(), value });
   return value;
 }
 
@@ -493,13 +544,26 @@ async function uniqueFolderName(base: string, storyId: string, excludeId?: strin
  * Admin action: assign `user` to a Story. Creates their folder in that Story,
  * or (if they already have one) moves/renames it. Files are never deleted.
  */
-export async function assignUser(
+export function assignUser(
   user: UserIdentity,
   storyId: string,
   /** The Story, if it was only just made and may not be listed by Drive yet. */
   known?: Story,
   /** The user who is inviting them, when it is not an admin adding them. */
   invitedBy?: string,
+): Promise<{ folderId: string; folderName: string; story: Story; moved: boolean }> {
+  // However many times someone is added at once, or however their address is
+  // spelled, they end up with one folder.
+  return oneAtATime(`assign:${canonicalEmail(user.email)}`, () =>
+    assignOne(user, storyId, known, invitedBy),
+  );
+}
+
+async function assignOne(
+  user: UserIdentity,
+  storyId: string,
+  known: Story | undefined,
+  invitedBy: string | undefined,
 ): Promise<{ folderId: string; folderName: string; story: Story; moved: boolean }> {
   const email = user.email.toLowerCase();
   const story = known ?? (await listStories()).find((s) => s.id === storyId);
@@ -513,7 +577,8 @@ export async function assignUser(
   const base =
     invitedBy || existing?.name.includes("'s MemoryBank") ? memoryBankName(own) : own;
   const appProperties = {
-    ownerEmail: email,
+    // A folder keeps the spelling it was made with, so nothing already set up changes.
+    ownerEmail: existing?.email || email,
     firstName: user.firstName.trim().slice(0, 50),
     lastName: user.lastName.trim().slice(0, 50),
     ...(invitedBy ? { invitedBy } : {}),
@@ -550,8 +615,12 @@ export async function assignUser(
   }
 
   clearFolderCache(email);
+  justMade.set(canonicalEmail(email), {
+    at: Date.now(),
+    value: { id: folderId, name: folderName, storyId, email: appProperties.ownerEmail },
+  });
   try {
-    await moveReleases(email, storyId);
+    await moveReleases([...new Set([email, appProperties.ownerEmail])], storyId);
   } catch (err) {
     // They are in the Story either way; only the release is still in its old place.
     console.error("[drive] could not move the signed release", err);

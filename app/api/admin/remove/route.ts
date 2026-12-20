@@ -1,5 +1,6 @@
+import { sameEmail } from "@/lib/email";
 import { NextResponse } from "next/server";
-import { builtInAdmins, clearAdminCache, requireAdmin } from "@/lib/admin";
+import { isBuiltInAdmin, clearAdminCache, requireAdmin } from "@/lib/admin";
 import { unshareDocs } from "@/lib/docs";
 import { listAssignments, removeAccess } from "@/lib/drive";
 import { findUserRow, upsertUserRow } from "@/lib/sheet";
@@ -16,10 +17,10 @@ export async function POST(req: Request) {
     const { email: rawEmail } = (await req.json()) as { email?: string };
     const email = (rawEmail ?? "").trim().toLowerCase();
     if (!email) return NextResponse.json({ error: "Missing email." }, { status: 400 });
-    if (email === admin) {
+    if (sameEmail(email, admin)) {
       return NextResponse.json({ error: "You can't remove your own access." }, { status: 400 });
     }
-    if (builtInAdmins().includes(email)) {
+    if (isBuiltInAdmin(email)) {
       return NextResponse.json(
         { error: "That admin is built in and can't be removed here." },
         { status: 400 },
@@ -27,7 +28,7 @@ export async function POST(req: Request) {
     }
 
     // Read the current details first so the sheet row can be marked Removed.
-    const current = (await listAssignments()).find((a) => a.email.toLowerCase() === email);
+    const current = (await listAssignments()).find((a) => sameEmail(a.email, email));
     const row = await findUserRow(email);
     const removed = await removeAccess(email);
     if (!removed && !row) {

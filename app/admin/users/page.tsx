@@ -4,6 +4,7 @@ import PageShell from "@/components/PageShell";
 import UserList, { type UserEntry } from "@/components/UserList";
 import { addedAdmins, addedViewers, builtInAdmins, requireStaffPage } from "@/lib/admin";
 import { listAssignments, listStories, type Assignment, type Story } from "@/lib/drive";
+import { canonicalEmail } from "@/lib/email";
 import { listUserRows, type UserRow } from "@/lib/sheet";
 
 export const dynamic = "force-dynamic";
@@ -27,29 +28,33 @@ export default async function UsersPage() {
   }
 
   const builtIn = builtInAdmins();
-  const admins = new Set([...builtIn, ...addedAdmins(rows)]);
-  const viewers = new Set(addedViewers(rows));
-  const rowOf = new Map(rows.map((r) => [r.Email?.toLowerCase(), r]));
-  const placeOf = new Map(people.map((p) => [p.email.toLowerCase(), p]));
+  // Keyed by mailbox, so two spellings of a Gmail address are one person.
+  const admins = new Set([...builtIn, ...addedAdmins(rows)].map(canonicalEmail));
+  const viewers = new Set(addedViewers(rows).map(canonicalEmail));
+  const rowOf = new Map(rows.map((r) => [canonicalEmail(r.Email), r]));
+  const placeOf = new Map(people.map((p) => [canonicalEmail(p.email), p]));
   // Admins, everyone with a folder, and everyone in the sheet who was not removed.
-  const emails = new Set([
+  const emails = new Map<string, string>();
+  for (const email of [
     ...builtIn,
-    ...placeOf.keys(),
+    ...people.map((p) => p.email.toLowerCase()),
     ...rows.filter((r) => r.Email && r.Status !== "Removed").map((r) => r.Email.toLowerCase()),
-  ]);
+  ]) {
+    if (!emails.has(canonicalEmail(email))) emails.set(canonicalEmail(email), email);
+  }
 
-  const users: UserEntry[] = [...emails].map((email) => {
-    const row = rowOf.get(email);
-    const place = placeOf.get(email);
+  const users: UserEntry[] = [...emails].map(([key, email]) => {
+    const row = rowOf.get(key);
+    const place = placeOf.get(key);
     const name = `${row?.["First Name"] ?? ""} ${row?.["Last Name"] ?? ""}`.trim();
     return {
       email,
       name: name || place?.folderName || "",
-      role: admins.has(email) ? "Admin" : viewers.has(email) ? "Viewer" : "User",
+      role: admins.has(key) ? "Admin" : viewers.has(key) ? "Viewer" : "User",
       story: place?.storyName ?? "",
       storyId: place?.storyId ?? "",
       folderId: place?.folderId ?? null,
-      fixed: email === me ? "You" : builtIn.includes(email) ? "Built in" : null,
+      fixed: key === canonicalEmail(me) ? "You" : builtIn.some((b) => canonicalEmail(b) === key) ? "Built in" : null,
     };
   });
   // Admins first, then by name.

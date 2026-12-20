@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { addedAdmins, addedViewers, builtInAdmins, requireAdmin } from "@/lib/admin";
+import { addedAdmins, addedViewers, isBuiltInAdmin, requireAdmin } from "@/lib/admin";
 import { siteOrigin } from "@/lib/emailLink";
 import { sendInviteEmail } from "@/lib/invite";
 import { findUserRow } from "@/lib/sheet";
@@ -12,7 +12,7 @@ export async function POST(req: Request) {
     const { email: raw } = (await req.json()) as { email?: string };
     const email = (raw ?? "").trim().toLowerCase();
     const row = email ? await findUserRow(email) : null;
-    const builtIn = builtInAdmins().includes(email);
+    const builtIn = isBuiltInAdmin(email);
     // Only people who are in MemoryBank can be sent one.
     if ((!row && !builtIn) || row?.Status === "Removed") {
       return NextResponse.json({ error: "Add them as a user first." }, { status: 404 });

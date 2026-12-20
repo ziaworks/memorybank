@@ -1,3 +1,4 @@
+import { sameEmail } from "@/lib/email";
 import "server-only";
 import { auth } from "@/auth";
 import { canSeeFiles, requireAdmin } from "@/lib/admin";
@@ -57,7 +58,7 @@ export async function getUploadTarget({
     const person = await findPersonFolder(id);
     // Another admin's MemoryBank is private, and your own is filled from your own page.
     const open = person
-      ? person.email.toLowerCase() !== admin && (await canSeeFiles(admin, person.email))
+      ? !sameEmail(person.email, admin) && (await canSeeFiles(admin, person.email))
       : Boolean(await findBank(id));
     if (!open) return { ok: false, status: 404, error: "That MemoryBank was not found" };
     const uploads = await ensureAdminUploads(id);
