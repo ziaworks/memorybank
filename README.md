@@ -4,7 +4,7 @@ An invite-only upload site. An admin assigns each person to one of the five Stor
 
 - Next.js (App Router) + Tailwind, hosted on Vercel
 - Sign in with Google via Auth.js
-- Google Drive is the data store; the **MemoryBank_User_Database** Google Sheet keeps a readable record of assignments. There is no separate database.
+- Google Drive is the data store; the **MemoryBank_User_Database** Google Sheet keeps a readable record of assignments, on three tabs: Admin List, Viewer List and User List. There is no separate database.
 - Uploads go from the browser straight to Drive (resumable upload), so large videos work despite Vercel's request-size limit.
 
 ## How it works
@@ -51,7 +51,7 @@ People without a Google account enter first name, last name and email, and get a
 
 ### Upload alerts
 
-Every admin gets an email when files are uploaded, from any source (device, Google Drive, Dropbox), into a MemoryBank, the Admin Folder or Shared Documents. The browser reports a finished batch once, so 50 photos make one email listing the first 25 names. Uploads into an admin's own MemoryBank are private, so that alert says only that files were added. The alerts use the same Resend key and sender as sign-in links (`RESEND_API_KEY`, `EMAIL_FROM`). Files the app makes itself, like signed releases, don't send one.
+Every admin except the person who uploaded gets an email when files are uploaded, from any source (device, Google Drive, Dropbox), into a MemoryBank, the Admin Folder or Shared Documents. The browser reports a finished batch once, so 50 photos make one email listing the first 25 names. Uploads into an admin's own MemoryBank are private, so that alert says only that files were added. The alerts use the same Resend key and sender as sign-in links (`RESEND_API_KEY`, `EMAIL_FROM`). Files the app makes itself, like signed releases, don't send one.
 
 ### 3. Local environment
 

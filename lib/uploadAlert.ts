@@ -1,5 +1,6 @@
 import "server-only";
 import { adminEmails, isAdminEmail } from "@/lib/admin";
+import { sameEmail } from "@/lib/email";
 import { sendEmails } from "@/lib/emailLink";
 import {
   findBank,
@@ -55,8 +56,8 @@ async function whereTo(
 }
 
 /**
- * Emails every admin about files that were just added, once for the whole
- * batch. Returns how many emails went out. Nothing here may be taken from the
+ * Emails every admin except the uploader about files that were just
+ * added, once for the whole batch. Returns how many emails went out. Nothing here may be taken from the
  * request except the file ids, which Drive vouches for.
  */
 export async function announceUploads(opts: {
@@ -107,7 +108,9 @@ export async function announceUploads(opts: {
     `<p style="color:#666">${footer}</p>`,
   ].join("");
 
-  const admins = await adminEmails();
+  // The uploader sees their own upload on their own page, so they get no email.
+  const admins = (await adminEmails()).filter((admin) => !sameEmail(admin, target.email));
+  if (admins.length === 0) return 0;
   try {
     await sendEmails(admins.map((to) => ({ to, subject, text, html })));
   } catch (err) {

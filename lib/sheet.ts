@@ -9,9 +9,9 @@ import { ownerAuth, q, requireEnv } from "@/lib/drive";
  * sync with sign-ups and admin assignments. Drive folder metadata is the source
  * of truth for folder access; the sheet is the record of who has signed up.
  *
- * Admins are listed on the "Admin List" tab and everyone else on "User List",
- * and a row moves across when someone's role changes. Without an admin tab,
- * everyone shares the first one.
+ * Admins are listed on the "Admin List" tab, viewers on "Viewer List" and
+ * everyone else on "User List", and a row moves across when someone's role
+ * changes. Without an admin or viewer tab, those people share the user tab.
  *
  * Columns are matched by header name, so existing columns/ordering are kept
  * and any missing ones are appended to the right of row 1.
@@ -116,9 +116,14 @@ async function readSheet() {
     title: s.properties?.title ?? "Sheet1",
   }));
   const adminTab = all.find((t) => /admin/i.test(t.title));
-  const others = all.filter((t) => t !== adminTab);
+  const viewerTab = all.find((t) => t !== adminTab && /viewer/i.test(t.title));
+  const others = all.filter((t) => t !== adminTab && t !== viewerTab);
   const userTab = others.find((t) => /user/i.test(t.title)) ?? others[0] ?? all[0];
-  const wanted = adminTab && adminTab !== userTab ? [userTab, adminTab] : [userTab];
+  const wanted = [
+    userTab,
+    ...(adminTab && adminTab !== userTab ? [adminTab] : []),
+    ...(viewerTab && viewerTab !== userTab ? [viewerTab] : []),
+  ];
 
   const got = await sheets.spreadsheets.values.batchGet({
     spreadsheetId,
@@ -130,7 +135,16 @@ async function readSheet() {
     );
     return { ...t, header: rows[0] ?? [], rows };
   });
-  return { sheets, spreadsheetId, tabs, users: tabs[0], admins: tabs[1] ?? tabs[0] };
+  const tabOf = (t: { sheetId: number } | undefined, fallback: Tab) =>
+    tabs.find((tab) => tab.sheetId === t?.sheetId) ?? fallback;
+  return {
+    sheets,
+    spreadsheetId,
+    tabs,
+    users: tabs[0],
+    admins: tabOf(adminTab, tabs[0]),
+    viewers: tabOf(viewerTab, tabs[0]),
+  };
 }
 
 /** Index of the row for `email` (skipping the header row), or -1. */
@@ -157,7 +171,7 @@ export type UserRow = Record<string, string>;
 const toRow = (header: string[], row: string[]): UserRow =>
   Object.fromEntries(header.map((h, i) => [h.trim(), (row[i] ?? "").trim()]));
 
-/** Everyone, from both tabs. */
+/** Everyone, from every tab. */
 export async function listUserRows(): Promise<UserRow[]> {
   const { tabs } = await readSheet();
   return tabs.flatMap((tab) => tab.rows.slice(1).map((row) => toRow(tab.header, row)));
@@ -204,7 +218,7 @@ export async function syncStoryNames(current: Map<string, string>): Promise<void
 
 /** Insert or update the row for `rec.email`. Throws on failure (caller decides how loud to be). */
 export async function upsertUserRow(rec: SheetRecord): Promise<void> {
-  const { sheets, spreadsheetId, tabs, users, admins } = await readSheet();
+  const { sheets, spreadsheetId, tabs, users, admins, viewers } = await readSheet();
   const found = tabs.flatMap((tab) => {
     const index = rowFor(tab, rec.email);
     return index < 0 ? [] : [{ tab, index, row: toRow(tab.header, tab.rows[index]) }];
@@ -212,7 +226,13 @@ export async function upsertUserRow(rec: SheetRecord): Promise<void> {
 
   // Their role decides the tab. A row with no role stays where it is.
   const role = rec.role ?? found.find((f) => f.row.Role)?.row.Role;
-  const target = role ? (norm(role) === "admin" ? admins : users) : (found[0]?.tab ?? users);
+  const target = role
+    ? norm(role) === "admin"
+      ? admins
+      : norm(role) === "viewer"
+        ? viewers
+        : users
+    : (found[0]?.tab ?? users);
   const existing = found.find((f) => f.tab === target);
   const elsewhere = found.filter((f) => f.tab !== target);
 
