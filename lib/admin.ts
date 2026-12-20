@@ -85,6 +85,20 @@ export async function canSeeFiles(viewer: string, owner: string): Promise<boolea
   return !(await cachedRoles()).admins.has(wanted);
 }
 
+/** Every admin's address: the built-in ones and those added on the admin page. */
+export async function adminEmails(): Promise<string[]> {
+  const all = new Set(builtInAdmins());
+  if (isDriveConfigured()) {
+    try {
+      for (const email of (await cachedRoles()).admins) all.add(email);
+    } catch (err) {
+      // The built-in admins still hear about it.
+      console.error("[admin] could not read the admin list", err);
+    }
+  }
+  return [...all];
+}
+
 /** The signed-in admin's email, or null if signed out / not an admin. */
 export async function requireAdmin(): Promise<string | null> {
   const session = await auth();

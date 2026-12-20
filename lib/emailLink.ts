@@ -80,23 +80,31 @@ export function sendSignInEmail(to: string, url: string): Promise<void> {
   });
 }
 
-export async function sendEmail(message: {
-  to: string;
-  subject: string;
-  text: string;
-  html: string;
-}): Promise<void> {
-  const res = await fetch("https://api.resend.com/emails", {
+type Message = { to: string; subject: string; text: string; html: string };
+
+const FROM = () => process.env.EMAIL_FROM || "MemoryBank <signin@mail.zia.works>";
+
+async function resend(path: string, body: unknown): Promise<void> {
+  const res = await fetch(`https://api.resend.com${path}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      ...message,
-      from: process.env.EMAIL_FROM || "MemoryBank <signin@mail.zia.works>",
-      to: [message.to],
-    }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`Resend refused the email (${res.status}): ${await res.text()}`);
+}
+
+export function sendEmail(message: Message): Promise<void> {
+  return resend("/emails", { ...message, from: FROM(), to: [message.to] });
+}
+
+/** Several emails in one call, each sent on its own to its own address. At most 100. */
+export function sendEmails(messages: Message[]): Promise<void> {
+  if (messages.length === 0) return Promise.resolve();
+  return resend(
+    "/emails/batch",
+    messages.map((m) => ({ ...m, from: FROM(), to: [m.to] })),
+  );
 }

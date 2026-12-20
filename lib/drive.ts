@@ -1125,6 +1125,36 @@ export async function createUploadSession(opts: {
   return location;
 }
 
+/** A file just added, as the upload alert describes it. */
+export type NewUpload = { id: string; name: string; size: number | null };
+
+/**
+ * Of `ids`, the files saved in `folderId` within the last hour, in the order
+ * given. Anything else is left out, so the alert can only describe real,
+ * fresh uploads to the folder the person was allowed to upload to.
+ */
+export async function findNewUploads(ids: string[], folderId: string): Promise<NewUpload[]> {
+  const since = Date.now() - 60 * 60_000;
+  const found = await Promise.all(
+    ids.map(async (fileId): Promise<NewUpload | null> => {
+      try {
+        const { data } = await driveClient().files.get({
+          fileId,
+          fields: "name,size,parents,trashed,createdTime",
+          supportsAllDrives: true,
+        });
+        const fresh = Date.parse(data.createdTime ?? "") >= since;
+        if (data.trashed || !fresh || !data.parents?.includes(folderId)) return null;
+        return { id: fileId, name: data.name ?? "Untitled", size: data.size ? Number(data.size) : null };
+      } catch (err) {
+        if ((err as { code?: number | string }).code == 404) return null;
+        throw err;
+      }
+    }),
+  );
+  return found.filter((f): f is NewUpload => f !== null);
+}
+
 /** Server-side save of a stream (used for Dropbox imports). */
 export async function saveStream(opts: {
   folderId: string;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { importFromDropbox, uploadBlob } from "@/lib/upload";
+import { importFromDropbox, uploadBlob, type UploadInto } from "@/lib/upload";
 import {
   downloadDriveFile,
   type PickedDriveFile,
@@ -22,13 +22,19 @@ export type JobView = {
 };
 
 type JobInternal = {
-  run: (setProgress: (p: number | null) => void, signal: AbortSignal) => Promise<void>;
+  /** Gives the new file's id when it is known, so the admins can be told. */
+  run: (setProgress: (p: number | null) => void, signal: AbortSignal) => Promise<string | undefined>;
+  /** Where the file goes, to report it to the right place. */
+  into: UploadInto;
   controller?: AbortController;
 };
 
 const CONCURRENCY = 3;
 // How long a finished file stays on the list.
 const CLEAR_AFTER_MS = 2000;
+// How long to wait for more files before telling the admins, so a batch is one email.
+const ANNOUNCE_AFTER_MS = 4000;
+const ANNOUNCE_AT_ONCE = 100;
 
 export function useUploader(
   onJobDone?: () => void,
@@ -40,10 +46,38 @@ export function useUploader(
   const queue = useRef<string[]>([]);
   const active = useRef(0);
   const clearTimers = useRef(new Map<string, number>());
+  // Finished files the admins haven't been told about, by where they went.
+  const finished = useRef(new Map<string, { into: UploadInto; ids: string[] }>());
+  const announceTimer = useRef<number | undefined>(undefined);
   const onDone = useRef(onJobDone);
   useEffect(() => {
     onDone.current = onJobDone;
   }, [onJobDone]);
+
+  // Tells the server what was just uploaded, and it emails the admins once.
+  const announce = useCallback(() => {
+    window.clearTimeout(announceTimer.current);
+    for (const { into, ids } of finished.current.values()) {
+      for (let i = 0; i < ids.length; i += ANNOUNCE_AT_ONCE) {
+        fetch("/api/drive/uploaded", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids: ids.slice(i, i + ANNOUNCE_AT_ONCE), ...into }),
+          keepalive: true,
+        }).catch(() => {});
+      }
+    }
+    finished.current.clear();
+  }, []);
+
+  // Leaving the page sends what is waiting.
+  useEffect(() => {
+    window.addEventListener("pagehide", announce);
+    return () => {
+      window.removeEventListener("pagehide", announce);
+      announce();
+    };
+  }, [announce]);
 
   const patch = useCallback((id: string, p: Partial<JobView>) => {
     setJobs((prev) => prev.map((j) => (j.id === id ? { ...j, ...p } : j)));
@@ -69,7 +103,13 @@ export function useUploader(
       patch(id, { status: "uploading", progress: 0, error: undefined });
       job
         .run((p) => patch(id, { progress: p }), controller.signal)
-        .then(() => {
+        .then((fileId) => {
+          if (fileId) {
+            const key = `${job.into.adminFolderId ?? ""}|${job.into.bankFolderId ?? ""}`;
+            const group = finished.current.get(key) ?? { into: job.into, ids: [] };
+            group.ids.push(fileId);
+            finished.current.set(key, group);
+          }
           patch(id, { status: "done", progress: 1 });
           clearSoon(id);
           onDone.current?.();
@@ -88,14 +128,19 @@ export function useUploader(
         .finally(() => {
           active.current--;
           pumpQueue();
+          // Once the whole batch is done, a short wait for more, then one report.
+          window.clearTimeout(announceTimer.current);
+          announceTimer.current = window.setTimeout(() => {
+            if (active.current === 0 && queue.current.length === 0) announce();
+          }, ANNOUNCE_AFTER_MS);
         });
     }
-  }, [patch, clearSoon]);
+  }, [patch, clearSoon, announce]);
 
   const enqueue = useCallback(
-    (view: Omit<JobView, "id" | "status" | "progress">, run: JobInternal["run"]) => {
+    (view: Omit<JobView, "id" | "status" | "progress">, run: JobInternal["run"], into: UploadInto) => {
       const id = crypto.randomUUID();
-      internals.current.set(id, { run });
+      internals.current.set(id, { run, into });
       setJobs((prev) => [{ ...view, id, status: "queued", progress: 0 }, ...prev]);
       queue.current.push(id);
       pump();
@@ -110,6 +155,7 @@ export function useUploader(
           { name: file.name, size: file.size, source: "device" },
           (setProgress, signal) =>
             uploadBlob(file, file.name, setProgress, signal, { adminFolderId, bankFolderId }),
+          { adminFolderId, bankFolderId },
         );
       }
     },
@@ -125,8 +171,9 @@ export function useUploader(
             setProgress(null); // fetching from Google Drive
             const { blob, name } = await downloadDriveFile(f, signal);
             setProgress(0);
-            await uploadBlob(blob, name, setProgress, signal, { adminFolderId, bankFolderId });
+            return uploadBlob(blob, name, setProgress, signal, { adminFolderId, bankFolderId });
           },
+          { adminFolderId, bankFolderId },
         );
       }
     },
@@ -140,8 +187,9 @@ export function useUploader(
           { name: f.name, size: f.bytes, source: "dropbox" },
           async (setProgress, signal) => {
             setProgress(null); // server-side copy: no byte progress available
-            await importFromDropbox(f.name, f.link, signal, { adminFolderId, bankFolderId });
+            return importFromDropbox(f.name, f.link, signal, { adminFolderId, bankFolderId });
           },
+          { adminFolderId, bankFolderId },
         );
       }
     },

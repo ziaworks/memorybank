@@ -49,6 +49,10 @@ Create an app at <https://www.dropbox.com/developers/apps> (Scoped access, App f
 
 People without a Google account enter first name, last name and email, and get a sign-in link that works for 15 minutes. They still need to be assigned on the admin page before they can upload. Links are sent with [Resend](https://resend.com): verify the domain `mail.zia.works` there (it gives you DNS records to add in Squarespace), create an API key with sending access, and set `RESEND_API_KEY`.
 
+### Upload alerts
+
+Every admin gets an email when files are uploaded, from any source (device, Google Drive, Dropbox), into a MemoryBank, the Admin Folder or Shared Documents. The browser reports a finished batch once, so 50 photos make one email listing the first 25 names. Uploads into an admin's own MemoryBank are private, so that alert says only that files were added. The alerts use the same Resend key and sender as sign-in links (`RESEND_API_KEY`, `EMAIL_FROM`). Files the app makes itself, like signed releases, don't send one.
+
 ### 3. Local environment
 
 ```bash

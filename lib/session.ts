@@ -35,7 +35,7 @@ export async function getUserContext(): Promise<UserContext> {
 
 export type UploadTarget =
   /** `uploader`: the name added to the end of the file's name. */
-  | { ok: true; folder: { id: string; name: string }; uploader: string }
+  | { ok: true; folder: { id: string; name: string }; uploader: string; email: string }
   | { ok: false; status: number; error: string };
 
 /**
@@ -65,6 +65,7 @@ export async function getUploadTarget({
       ok: true,
       folder: { id: uploads, name: ADMIN_UPLOADS_NAME },
       uploader: await uploaderName(admin),
+      email: admin,
     };
   }
   if (adminFolderId !== undefined) {
@@ -76,6 +77,7 @@ export async function getUploadTarget({
       ok: true,
       folder: { id: folder.id, name: folder.trail.at(-1)!.name },
       uploader: await uploaderName(admin),
+      email: admin,
     };
   }
   const ctx = await getUserContext();
@@ -84,5 +86,5 @@ export async function getUploadTarget({
     return { ok: false, status: 403, error: "Finish signing up first" };
   if (ctx.status === "not_assigned")
     return { ok: false, status: 403, error: "Your account has not been set up yet" };
-  return { ok: true, folder: ctx.folder, uploader: await uploaderName(ctx.email) };
+  return { ok: true, folder: ctx.folder, uploader: await uploaderName(ctx.email), email: ctx.email };
 }
