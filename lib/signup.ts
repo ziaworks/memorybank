@@ -95,6 +95,8 @@ export type Signature = {
   firstName: string;
   lastName: string;
   phone: string;
+  /** The name they typed when signing, if it differs from the one on file. */
+  signedAs?: string;
 };
 
 /**
@@ -109,7 +111,8 @@ export async function completeSignup(who: Signature, own?: OwnFolder): Promise<v
   const document = [
     `${RELEASE_TITLE} (version ${RELEASE_VERSION})`,
     [
-      `Signed electronically by: ${name}`,
+      `Signed electronically by: ${who.signedAs ?? name}`,
+      ...(who.signedAs ? [`Name on file: ${name}`] : []),
       `Email: ${email}`,
       `Phone: ${who.phone}`,
       `Signed at (UTC): ${now}`,

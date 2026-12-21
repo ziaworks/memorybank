@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { isAdminEmail, isViewerEmail } from "@/lib/admin";
+import { findUserRow } from "@/lib/sheet";
 import { completeSignup, ensureOwnMemoryBank, hasSigned } from "@/lib/signup";
 
 /** Digits with the usual punctuation, e.g. "+1 (505) 555-0123". */
@@ -27,11 +28,11 @@ export async function POST(req: Request) {
         .replace(/\s+/g, " ")
         .trim()
         .slice(0, 50);
-    const firstName = clean(body.firstName);
-    const lastName = clean(body.lastName);
+    const typedFirst = clean(body.firstName);
+    const typedLast = clean(body.lastName);
     const phone = clean(body.phone);
 
-    if (!firstName || !lastName) {
+    if (!typedFirst || !typedLast) {
       return NextResponse.json({ error: "Enter your first and last name." }, { status: 400 });
     }
     if (!isPhone(phone)) {
@@ -41,6 +42,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Tick the box to agree to the release." }, { status: 400 });
     }
 
+    // The email decides who they are. If they are already on file, the name on file
+    // is kept, whatever name they typed; the release records both.
+    const row = await findUserRow(email).catch(() => null);
+    const firstName = row?.["First Name"] || typedFirst;
+    const lastName = row?.["Last Name"] || typedLast;
+    const typed = `${typedFirst} ${typedLast}`;
+    const signedAs = typed.toLowerCase() === `${firstName} ${lastName}`.toLowerCase() ? undefined : typed;
+
     // An admin's or viewer's MemoryBank is made as they sign, so the release is filed in it.
     const role = (await isAdminEmail(email))
       ? "Admin"
@@ -49,7 +58,7 @@ export async function POST(req: Request) {
         : null;
     const own = role ? await ensureOwnMemoryBank({ email, firstName, lastName }, role) : undefined;
     if (!(await hasSigned(email))) {
-      await completeSignup({ email, firstName, lastName, phone }, own);
+      await completeSignup({ email, firstName, lastName, phone, signedAs }, own);
     }
     return NextResponse.json({ ok: true });
   } catch (err) {

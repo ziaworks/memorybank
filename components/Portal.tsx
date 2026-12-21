@@ -10,6 +10,7 @@ import { isDriveConfigured, listStories, type Story } from "@/lib/drive";
 import { familyOf, type Family } from "@/lib/friends";
 import { getUserContext } from "@/lib/session";
 import { ensureOwnMemoryBank, signupName } from "@/lib/signup";
+import { findUserRow } from "@/lib/sheet";
 
 /** Where someone adds their own memories. Admins and viewers reach it from their menu. */
 export default async function Portal({
@@ -25,6 +26,8 @@ export default async function Portal({
   // Set when they still have to sign up: the name the form starts with.
   let signup: { firstName: string; lastName: string } | null = null;
   let setupError: string | null = null;
+  // The first name on file, which wins over whatever was typed to sign in.
+  let nameOnFile = "";
   let stories: Story[] = [];
   // Users, not admins, can invite their friends and family.
   let family: Family | null = null;
@@ -35,6 +38,9 @@ export default async function Portal({
     try {
       if (staff) stories = await listStories();
       const ctx = await getUserContext();
+      if (ctx.status !== "signed_out") {
+        nameOnFile = ((await findUserRow(ctx.email).catch(() => null))?.["First Name"] ?? "").trim();
+      }
       if (ctx.status === "ok") {
         hasFolder = true;
         if (!staff) {
@@ -63,7 +69,8 @@ export default async function Portal({
 
   // Don't rely on the session typing: leave the name out instead of printing "undefined".
   const firstName =
-    typeof session.user.firstName === "string" ? session.user.firstName.trim() : "";
+    nameOnFile ||
+    (typeof session.user.firstName === "string" ? session.user.firstName.trim() : "");
 
   return (
     <PageShell>
