@@ -44,6 +44,8 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
   const inAdminFolder = stories.some((s) => s.id === person.storyId && s.adminProject);
   const release = row?.["Release Link"];
   const phone = row?.["Phone Number"];
+  // A phone link takes digits only, with the country's "+" if it was written.
+  const dial = (phone?.trim().startsWith("+") ? "+" : "") + (phone ?? "").replace(/\D/g, "");
 
   return (
     <PageShell>
@@ -57,8 +59,22 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
           {isAdmin && " · Admin"}
         </p>
         <p className="mt-1 text-ink/75">
-          {person.email}
-          {phone && ` · ${phone}`}
+          <a href={`mailto:${person.email}`} className="underline underline-offset-4">
+            {person.email}
+          </a>
+          {phone && (
+            <>
+              {" · "}
+              {/* Only something with enough digits to dial becomes a call link. */}
+              {dial.replace("+", "").length >= 7 ? (
+                <a href={`tel:${dial}`} className="whitespace-nowrap underline underline-offset-4">
+                  {phone}
+                </a>
+              ) : (
+                phone
+              )}
+            </>
+          )}
         </p>
         <p className="mt-1">
           {release?.startsWith("https://") ? (
