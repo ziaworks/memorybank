@@ -51,7 +51,7 @@ People without a Google account enter first name, last name and email, and get a
 
 ### Upload alerts
 
-Every admin except the person who uploaded gets an email when files are uploaded, from any source (device, Google Drive, Dropbox), into a MemoryBank, the Admin Folder or Shared Documents. The browser reports a finished batch once, so 50 photos make one email listing the first 25 names. Uploads into an admin's own MemoryBank are private, so that alert says only that files were added. The alerts use the same Resend key and sender as sign-in links (`RESEND_API_KEY`, `EMAIL_FROM`). Files the app makes itself, like signed releases, don't send one.
+Admins get one summary email each hour that files were uploaded (from any source: device, Google Drive, Dropbox) into a MemoryBank, the Admin Folder or Shared Documents. Nobody gets an email for their own uploads. When the browser reports a finished batch, the files are marked with hidden Drive properties (`alertState`); a Vercel cron job (`vercel.json`, every hour on the hour, `/api/cron/upload-digest`) then emails each admin what is waiting and marks it "sent", so each file is mentioned once. Each person and place gets a section listing up to 10 file names. Uploads into an admin's own MemoryBank are private, so the summary says only that files were added. Vercel Cron on the Hobby plan runs at most once a day, so hourly needs a Pro team. Setting `CRON_SECRET` in Vercel is optional extra protection: without it the job accepts only Vercel's cron agent. The emails use the same Resend key and sender as sign-in links (`RESEND_API_KEY`, `EMAIL_FROM`). Files the app makes itself, like signed releases, don't send one.
 
 ### 3. Local environment
 

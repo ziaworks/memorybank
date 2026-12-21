@@ -54,7 +54,7 @@ export function useUploader(
     onDone.current = onJobDone;
   }, [onJobDone]);
 
-  // Tells the server what was just uploaded, and it emails the admins once.
+  // Tells the server what was just uploaded, so the admins' next hourly email lists it.
   const announce = useCallback(() => {
     window.clearTimeout(announceTimer.current);
     for (const { into, ids } of finished.current.values()) {

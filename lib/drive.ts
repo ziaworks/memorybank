@@ -1195,7 +1195,13 @@ export async function createUploadSession(opts: {
 }
 
 /** A file just added, as the upload alert describes it. */
-export type NewUpload = { id: string; name: string; size: number | null };
+export type NewUpload = {
+  id: string;
+  name: string;
+  size: number | null;
+  /** Already queued for, or included in, an alert. */
+  alerted: boolean;
+};
 
 /**
  * Of `ids`, the files saved in `folderId` within the last hour, in the order
@@ -1209,12 +1215,17 @@ export async function findNewUploads(ids: string[], folderId: string): Promise<N
       try {
         const { data } = await driveClient().files.get({
           fileId,
-          fields: "name,size,parents,trashed,createdTime",
+          fields: "name,size,parents,trashed,createdTime,appProperties",
           supportsAllDrives: true,
         });
         const fresh = Date.parse(data.createdTime ?? "") >= since;
         if (data.trashed || !fresh || !data.parents?.includes(folderId)) return null;
-        return { id: fileId, name: data.name ?? "Untitled", size: data.size ? Number(data.size) : null };
+        return {
+          id: fileId,
+          name: data.name ?? "Untitled",
+          size: data.size ? Number(data.size) : null,
+          alerted: Boolean(data.appProperties?.alertState),
+        };
       } catch (err) {
         if ((err as { code?: number | string }).code == 404) return null;
         throw err;
@@ -1222,6 +1233,102 @@ export async function findNewUploads(ids: string[], folderId: string): Promise<N
     }),
   );
   return found.filter((f): f is NewUpload => f !== null);
+}
+
+// A Drive custom property may hold at most 124 bytes, key and value together.
+function clipBytes(value: string, key: string, max = 124): string {
+  let out = value;
+  while (out && Buffer.byteLength(key + out) > max) out = out.slice(0, -1);
+  return out;
+}
+
+/** Who uploaded a file waiting to be mentioned in the next hourly email, and where it went. */
+export type UploadNote = { by: string; byName: string; into: string };
+
+/**
+ * Marks files so the next hourly email mentions them. The marks are hidden
+ * properties on the files: nothing about a file's name or contents changes.
+ */
+export async function queueUploadAlerts(files: NewUpload[], note: UploadNote): Promise<void> {
+  const drive = driveClient();
+  const appProperties = {
+    alertState: "pending",
+    alertBy: clipBytes(note.by, "alertBy"),
+    alertName: clipBytes(note.byName, "alertName"),
+    alertInto: clipBytes(note.into, "alertInto"),
+  };
+  for (let i = 0; i < files.length; i += 10) {
+    await Promise.all(
+      files.slice(i, i + 10).map((f) =>
+        drive.files.update({
+          fileId: f.id,
+          requestBody: { appProperties },
+          fields: "id",
+          supportsAllDrives: true,
+        }),
+      ),
+    );
+  }
+}
+
+/** A file waiting to be mentioned in the next hourly email. */
+export type PendingUpload = NewUpload & { folderId: string; note: UploadNote };
+
+/** The files marked by `queueUploadAlerts` and not yet emailed about (up to `limit`). */
+export async function pendingUploadAlerts(limit = 500): Promise<PendingUpload[]> {
+  const drive = driveClient();
+  const out: PendingUpload[] = [];
+  let pageToken: string | undefined;
+  do {
+    const res = await drive.files.list({
+      q: "appProperties has { key='alertState' and value='pending' } and trashed=false",
+      fields: "nextPageToken,files(id,name,size,parents,appProperties,createdTime)",
+      orderBy: "createdTime",
+      pageSize: 200,
+      pageToken,
+      spaces: "drive",
+      supportsAllDrives: true,
+      includeItemsFromAllDrives: true,
+    });
+    for (const f of res.data.files ?? []) {
+      const props = f.appProperties ?? {};
+      const folderId = f.parents?.[0];
+      if (!f.id || !folderId || !props.alertBy) continue;
+      out.push({
+        id: f.id,
+        name: f.name ?? "Untitled",
+        size: f.size ? Number(f.size) : null,
+        alerted: true,
+        folderId,
+        note: { by: props.alertBy, byName: props.alertName ?? "", into: props.alertInto ?? "" },
+      });
+    }
+    pageToken = out.length < limit ? (res.data.nextPageToken ?? undefined) : undefined;
+  } while (pageToken);
+  return out.slice(0, limit);
+}
+
+/**
+ * Marks files as mentioned in an email. The mark stays (as "sent") so a later
+ * report about the same file can't queue it again; the who and where are dropped.
+ */
+export async function markUploadAlertsSent(ids: string[]): Promise<void> {
+  const drive = driveClient();
+  for (let i = 0; i < ids.length; i += 10) {
+    await Promise.all(
+      ids.slice(i, i + 10).map((fileId) =>
+        drive.files.update({
+          fileId,
+          requestBody: {
+            // null deletes a property in Drive.
+            appProperties: { alertState: "sent", alertBy: null, alertName: null, alertInto: null } as unknown as Record<string, string>,
+          },
+          fields: "id",
+          supportsAllDrives: true,
+        }),
+      ),
+    );
+  }
 }
 
 /** Server-side save of a stream (used for Dropbox imports). */
