@@ -47,7 +47,7 @@ Create an app at <https://www.dropbox.com/developers/apps> (Scoped access, App f
 
 ### Sign in with email (optional)
 
-People without a Google account enter first name, last name and email, and get a sign-in link that works for 15 minutes. They still need to be assigned on the admin page before they can upload. Links are sent with [Resend](https://resend.com): verify the domain `mail.zia.works` there (it gives you DNS records to add in Squarespace), create an API key with sending access, and set `RESEND_API_KEY`.
+People without a Google account enter first name, last name and email, and get a sign-in link that never expires. They still need to be assigned on the admin page before they can upload. Links are sent with [Resend](https://resend.com): verify the domain `mail.zia.works` there (it gives you DNS records to add in Squarespace), create an API key with sending access, and set `RESEND_API_KEY`.
 
 ### Upload alerts
 
