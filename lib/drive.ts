@@ -23,8 +23,11 @@ export type Assignment = {
   lastName: string;
   folderId: string;
   folderName: string;
+  /** The top folder (Story) they are in, even if they are a level deeper inside it. */
   storyId: string;
   storyName: string;
+  /** The folder their own folder sits directly in: the Story, or a root folder moved inside it. */
+  parentId: string;
   /** The Story they were in before they were given more root folders. */
   homeStoryId?: string;
   /** The email of the user who invited them as friends and family, if one did. */
@@ -153,6 +156,32 @@ export async function listStories(): Promise<Story[]> {
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
   const group = top.find(isAdminGroup);
   return group ? [...stories, adminFolder(group.id)] : stories;
+}
+
+/**
+ * The top folder that holds `folderId`, or is `folderId`. A person's folder can
+ * be a level or two down when someone moves a root folder inside another one in
+ * Drive.
+ */
+export async function storyHolding(folderId: string | undefined, stories: Story[]): Promise<Story | null> {
+  let current = folderId;
+  for (let depth = 0; current && depth < 4; depth++) {
+    const story = stories.find((s) => s.id === current);
+    if (story) return story;
+    try {
+      const { data } = await driveClient().files.get({
+        fileId: current,
+        fields: "parents,trashed",
+        supportsAllDrives: true,
+      });
+      if (data.trashed) return null;
+      current = data.parents?.[0];
+    } catch (err) {
+      if ((err as { code?: number | string }).code == 404) return null;
+      throw err;
+    }
+  }
+  return null;
 }
 
 // "Whitney’s" typed in Drive and "Whitney's" made here are the same name.
@@ -394,7 +423,12 @@ export async function saveSignedRelease(
   /** Their Story, if their folder was only just made and Drive may not list it yet. */
   knownStoryId?: string,
 ): Promise<string> {
-  const storyId = knownStoryId ?? (await findUserFolder(email, { fresh: true }))?.storyId;
+  let storyId = knownStoryId;
+  if (!storyId) {
+    const hit = await findUserFolder(email, { fresh: true });
+    // Their folder may sit inside a root folder that was moved into a Story.
+    storyId = hit ? ((await storyHolding(hit.storyId, await listStories()))?.id ?? hit.storyId) : undefined;
+  }
   const parent = storyId ? await releasesFolderIn(storyId) : requireEnv("DRIVE_ROOT_FOLDER_ID");
   const res = await driveClient().files.create({
     requestBody: {
@@ -566,7 +600,13 @@ async function assignOne(
   invitedBy: string | undefined,
 ): Promise<{ folderId: string; folderName: string; story: Story; moved: boolean }> {
   const email = user.email.toLowerCase();
-  const story = known ?? (await listStories()).find((s) => s.id === storyId);
+  // `storyId` is a Story, or a root folder inside one (where a person's friends go).
+  const story =
+    known ??
+    (await (async () => {
+      const stories = await listStories();
+      return stories.find((s) => s.id === storyId) ?? (await storyHolding(storyId, stories));
+    })());
   if (!story) throw new AssignError("That Story folder was not found.");
 
   const drive = driveClient();
@@ -620,7 +660,7 @@ async function assignOne(
     value: { id: folderId, name: folderName, storyId, email: appProperties.ownerEmail },
   });
   try {
-    await moveReleases([...new Set([email, appProperties.ownerEmail])], storyId);
+    await moveReleases([...new Set([email, appProperties.ownerEmail])], story.id);
   } catch (err) {
     // They are in the Story either way; only the release is still in its old place.
     console.error("[drive] could not move the signed release", err);
@@ -650,28 +690,47 @@ export async function removeAccess(rawEmail: string): Promise<boolean> {
 export async function listAssignments(stories?: Story[]): Promise<Assignment[]> {
   const drive = driveClient();
   const all = stories ?? (await listStories());
-  const perStory = await Promise.all(
-    all.map(async (s) => {
-      const res = await drive.files.list({
-        q: `'${q(s.id)}' in parents and mimeType='${FOLDER_MIME}' and trashed=false`,
+  const childFolders = async (parentId: string) =>
+    (
+      await drive.files.list({
+        q: `'${q(parentId)}' in parents and mimeType='${FOLDER_MIME}' and trashed=false`,
         fields: "files(id,name,appProperties)",
         pageSize: 1000,
         spaces: "drive",
         supportsAllDrives: true,
         includeItemsFromAllDrives: true,
+      })
+    ).data.files ?? [];
+  const perStory = await Promise.all(
+    all.map(async (s) => {
+      const kids = await childFolders(s.id);
+      const person = (f: (typeof kids)[number], parentId: string): Assignment => ({
+        email: f.appProperties!.ownerEmail,
+        firstName: f.appProperties!.firstName ?? "",
+        lastName: f.appProperties!.lastName ?? "",
+        folderId: f.id!,
+        folderName: f.name ?? "",
+        storyId: s.id,
+        storyName: s.name,
+        parentId,
+        homeStoryId: f.appProperties!.homeStory,
       });
-      return (res.data.files ?? [])
-        .filter((f) => f.id && f.appProperties?.ownerEmail)
-        .map<Assignment>((f) => ({
-          email: f.appProperties!.ownerEmail,
-          firstName: f.appProperties!.firstName ?? "",
-          lastName: f.appProperties!.lastName ?? "",
-          folderId: f.id!,
-          folderName: f.name ?? "",
-          storyId: s.id,
-          storyName: s.name,
-          homeStoryId: f.appProperties!.homeStory,
-        }));
+      const direct = kids.filter((f) => f.id && f.appProperties?.ownerEmail).map((f) => person(f, s.id));
+      // A root folder made for someone with "Add New" and then moved inside this
+      // one in Drive. The people in it are still in this Story.
+      const roots = kids.filter(
+        (f) => f.id && !f.appProperties?.ownerEmail && f.appProperties?.rootFor,
+      );
+      const inner = (
+        await Promise.all(
+          roots.map(async (root) =>
+            (await childFolders(root.id!))
+              .filter((f) => f.id && f.appProperties?.ownerEmail)
+              .map((f) => person(f, root.id!)),
+          ),
+        )
+      ).flat();
+      return [...direct, ...inner];
     }),
   );
   return perStory
@@ -704,9 +763,12 @@ export async function findPersonFolder(
       }),
       listStories(),
     ]);
-    const story = stories.find((s) => data.parents?.includes(s.id));
     const props = data.appProperties;
-    if (!data.trashed && data.mimeType === FOLDER_MIME && story && props?.ownerEmail) {
+    const story =
+      !data.trashed && data.mimeType === FOLDER_MIME && props?.ownerEmail
+        ? await storyHolding(data.parents?.[0], stories)
+        : null;
+    if (story && props?.ownerEmail) {
       value = {
         email: props.ownerEmail,
         firstName: props.firstName ?? "",
@@ -715,6 +777,7 @@ export async function findPersonFolder(
         folderName: data.name ?? "",
         storyId: story.id,
         storyName: story.name,
+        parentId: data.parents![0],
         homeStoryId: props.homeStory,
         invitedBy: props.invitedBy,
         friendsHidden: props.friendsHidden === "1",

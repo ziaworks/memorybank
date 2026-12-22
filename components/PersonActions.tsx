@@ -22,6 +22,7 @@ export default function PersonActions({
   person,
   folderId,
   stories,
+  otherStories,
   nextFolderName,
   isAdmin,
   isSelf,
@@ -33,8 +34,10 @@ export default function PersonActions({
   person: Person;
   /** The person's own folder. */
   folderId: string;
-  /** Only the root folders that belong to this person. */
+  /** The root folders that belong to this person. */
   stories: StoryOption[];
+  /** Every other MemoryBank they could be moved into. */
+  otherStories: StoryOption[];
   /** What "Add New" calls the folder unless a different name is typed. */
   nextFolderName: string;
   isAdmin: boolean;
@@ -52,6 +55,8 @@ export default function PersonActions({
   const [refreshing, startRefresh] = useTransition();
   const [removing, setRemoving] = useState(false);
   const [newName, setNewName] = useState<string | null>(null); // null: not adding a folder
+  const [target, setTarget] = useState<string | null>(null); // a folder chosen, not yet moved to
+  const [sure, setSure] = useState(false); // asking whether a new MemoryBank should really be made
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const busy = saving || refreshing;
   // A dropdown opens before a click can be stopped, so for a viewer the click
@@ -81,12 +86,19 @@ export default function PersonActions({
   const move = (storyId: string) =>
     run(async () => {
       const r = await postJson("/api/admin/assign", { ...person, storyId });
+      setTarget(null);
       return `Moved to ${r.storyName}.${r.sheetWarning ? ` ${r.sheetWarning}` : ""}`;
     });
+  const targetName = [...stories, ...otherStories].find((s) => s.id === target)?.name;
 
   const addFolder = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!sure) {
+      setSure(true);
+      return;
+    }
     run(async () => {
+      setSure(false);
       const r = await postJson("/api/admin/new-folder", { folderId, name: newName });
       setNewName(null);
       return `Created ${r.storyName}. Choose it above to move them there.`;
@@ -127,17 +139,55 @@ export default function PersonActions({
             <select
               id="root-folder"
               className={field}
-              value={person.storyId}
+              value={target ?? person.storyId}
               disabled={busy}
               tabIndex={readOnly ? -1 : undefined}
-              onChange={(e) => move(e.target.value)}
+              onChange={(e) => setTarget(e.target.value === person.storyId ? null : e.target.value)}
             >
-              {stories.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
+              <optgroup label={otherStories.length ? "Their Folders" : "Folders"}>
+                {stories.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </optgroup>
+              {otherStories.length > 0 && (
+                <optgroup label="Other MemoryBanks">
+                  {otherStories.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>,
+          )}
+          {target && targetName && (
+            <div className="mt-3">
+              <p className="text-sm">
+                Move {person.firstName || "them"} to {targetName}? Their files and release go with
+                them.
+              </p>
+              <div className="mt-2 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  data-edit
+                  onClick={() => move(target)}
+                  disabled={busy}
+                  className={smallButton}
+                >
+                  Move
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTarget(null)}
+                  disabled={busy}
+                  className={smallButton}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
           )}
           {newName !== null && (
             <form onSubmit={addFolder} className="mt-3">
@@ -151,16 +201,28 @@ export default function PersonActions({
                 onFocus={(e) => e.target.select()}
                 maxLength={100}
                 value={newName}
-                onChange={(e) => setNewName(e.target.value)}
+                onChange={(e) => {
+                  setNewName(e.target.value);
+                  setSure(false);
+                }}
                 className={field}
               />
+              {sure && (
+                <p role="alert" className="mt-2 text-sm">
+                  Are you sure you want to create a new MemoryBank folder called{" "}
+                  <strong>{newName.trim()}</strong>?
+                </p>
+              )}
               <div className="mt-2 grid grid-cols-2 gap-3">
                 <button type="submit" disabled={busy || !newName.trim()} className={smallButton}>
-                  Create
+                  {sure ? "Yes, Create It" : "Create"}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setNewName(null)}
+                  onClick={() => {
+                    setNewName(null);
+                    setSure(false);
+                  }}
                   disabled={busy}
                   className={smallButton}
                 >

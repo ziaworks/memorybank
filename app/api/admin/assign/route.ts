@@ -31,6 +31,8 @@ export async function POST(req: Request) {
       email?: string;
       storyId?: string;
       role?: string;
+      /** The admin has said they are sure they want a brand-new MemoryBank made. */
+      confirmNew?: boolean;
     };
     const firstName = (body.firstName ?? "").trim();
     const lastName = (body.lastName ?? "").trim();
@@ -124,6 +126,13 @@ export async function POST(req: Request) {
     if (storyId === "new") {
       // Someone who already has a folder stays where they are.
       const current = await findUserFolder(email, { fresh: true });
+      // A new MemoryBank is not made by accident: the admin has to confirm it.
+      if (!current && body.confirmNew !== true) {
+        return NextResponse.json(
+          { error: "Making a new MemoryBank needs your confirmation. Please try again." },
+          { status: 409 },
+        );
+      }
       const own = current ? undefined : await ensurePersonStory(who);
       result = await assignUser(who, current?.storyId ?? own!.id, own);
     } else if (storyId) {

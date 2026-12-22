@@ -135,7 +135,8 @@ export async function inviteFriend(
       );
     }
 
-    const placed = await assignUser({ ...friend, email }, inviter.storyId, undefined, me);
+    // Beside the inviter, wherever their folder sits inside the Story.
+    const placed = await assignUser({ ...friend, email }, inviter.parentId, undefined, me);
     try {
       await upsertUserRow({
         ...friend,

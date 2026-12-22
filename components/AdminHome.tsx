@@ -196,9 +196,13 @@ export default async function AdminHome({ readOnly = false }: { readOnly?: boole
                 </p>
               )}
               {sections.map((story) => {
+                // Everyone in this MemoryBank, including people whose root folder was moved inside it.
                 const members = people.filter((p) => p.storyId === story.id);
                 const inside = shown.filter((s) => nested.get(s.id)?.in === story.id);
-                const folders = loose.get(story.id) ?? [];
+                // A folder that only holds people is not listed: they are shown in its place.
+                const folders = (loose.get(story.id) ?? []).filter(
+                  (f) => !people.some((p) => p.parentId === f.id),
+                );
                 return (
                   <section key={story.id} className="panel">
                     <h2 className="panel-head p-0! font-medium [overflow-wrap:anywhere]">
@@ -234,7 +238,7 @@ export default async function AdminHome({ readOnly = false }: { readOnly?: boole
                           />
                         ))}
                         {inside.map((folder) => {
-                          const there = people.filter((p) => p.storyId === folder.id);
+                          const there = people.filter((p) => p.parentId === folder.id);
                           return (
                             <Row
                               key={folder.id}

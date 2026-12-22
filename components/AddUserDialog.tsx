@@ -59,15 +59,25 @@ export default function AddUserDialog({
   // Who was just added. While this is set it is shown in place of the form.
   const [added, setAdded] = useState<Added | null>(null);
   const [copied, setCopied] = useState(false);
+  // Waiting for the admin to say they are sure a new MemoryBank should be made.
+  const [confirmNew, setConfirmNew] = useState(false);
   const link = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
   }, []);
 
-  async function submit(e: React.FormEvent) {
+  // No existing MemoryBank picked: this would make a brand-new one.
+  const makesNew = role === "user" && !form.storyId;
+
+  async function submit(e: React.FormEvent, confirmed = false) {
     e.preventDefault();
     setError(null);
+    if (makesNew && !confirmed) {
+      setConfirmNew(true);
+      return;
+    }
+    setConfirmNew(false);
     setSaving(true);
     try {
       // "User" sends no role, so adding an existing admin to a Story keeps them an admin.
@@ -77,6 +87,7 @@ export default function AddUserDialog({
         // Admin Folder. A viewer has no folder at all.
         storyId: role === "viewer" ? "" : form.storyId || (role === "admin" ? "" : "new"),
         ...(role === "user" ? {} : { role }),
+        ...(makesNew ? { confirmNew: true } : {}),
       });
       const name = `${form.firstName} ${form.lastName}`.trim();
       const email = form.email.trim().toLowerCase();
@@ -169,6 +180,36 @@ export default function AddUserDialog({
               className={`${primaryButton} bg-cream!`}
             >
               Close
+            </button>
+          </div>
+        </div>
+      ) : confirmNew ? (
+        <div className="space-y-4 px-3 py-4 sm:p-5">
+          <p role="alert" className="text-center leading-relaxed [overflow-wrap:anywhere]">
+            Are you sure you want to create a <strong>new MemoryBank</strong> for{" "}
+            <strong>{`${form.firstName} ${form.lastName}`.trim() || "this person"}</strong>?
+          </p>
+          <p className="text-center text-sm leading-relaxed">
+            They are not being added to an existing MemoryBank. To add them to one, go back and
+            choose it from the Story list.
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={(e) => submit(e as unknown as React.FormEvent, true)}
+              className={primaryButton}
+            >
+              {saving ? "Creating…" : "Yes, Create It"}
+            </button>
+            <button
+              type="button"
+              autoFocus
+              disabled={saving}
+              onClick={() => setConfirmNew(false)}
+              className={`${primaryButton} bg-cream!`}
+            >
+              Go Back
             </button>
           </div>
         </div>

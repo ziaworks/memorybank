@@ -43,6 +43,7 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
   const isAdmin = isBuiltIn || (row ? addedAdmins([row]).length > 0 : false);
   const inAdminFolder = stories.some((s) => s.id === person.storyId && s.adminProject);
   const release = row?.["Release Link"];
+  const own = rootFoldersOf(person, stories);
   const phone = row?.["Phone Number"];
   // A phone link takes digits only, with the country's "+" if it was written.
   const dial = (phone?.trim().startsWith("+") ? "+" : "") + (phone ?? "").replace(/\D/g, "");
@@ -134,7 +135,8 @@ export default async function PersonPage({ params }: { params: Promise<{ folderI
                 storyId: person.storyId,
               }}
               folderId={folderId}
-              stories={rootFoldersOf(person, stories)}
+              stories={own}
+              otherStories={stories.filter((s) => !s.adminProject && !own.some((o) => o.id === s.id))}
               nextFolderName={nextRootFolderName(person, stories)}
               isAdmin={isAdmin}
               isSelf={email === me}

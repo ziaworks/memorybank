@@ -41,8 +41,13 @@ export default async function BankPage({ params }: { params: Promise<{ folderId:
     listUserFiles(folderId),
     listAdminUploads(folderId),
     bank.parent ? [] : listBankFolders(folderId),
-    bank.parent ? [] : listAssignments(stories.filter((s) => s.id === folderId)),
+    // A folder inside a Story can hold people too, if a root folder was moved there in Drive.
+    listAssignments(stories.filter((s) => s.id === (bank.parent?.id ?? folderId))).then((all) =>
+      all.filter((p) => (bank.parent ? p.parentId === folderId : true)),
+    ),
   ]);
+  // A folder that only holds people is not listed: they are shown in its place.
+  const otherFolders = folders.filter((f) => !people.some((p) => p.parentId === f.id));
   const filesUrl = `/api/admin/banks/${folderId}/files`;
 
   return (
@@ -106,13 +111,13 @@ export default async function BankPage({ params }: { params: Promise<{ folderId:
           readOnly={readOnly}
         />
 
-        {folders.length > 0 && (
+        {otherFolders.length > 0 && (
           <section className="panel" aria-labelledby="folders-heading">
             <h2 id="folders-heading" className="panel-head font-medium">
               Folders
             </h2>
             <ul className="divide-y-2 divide-orange/40">
-              {folders.map((f) => (
+              {otherFolders.map((f) => (
                 <li key={f.id}>
                   <Link href={`/admin/banks/${f.id}`} className={row}>
                     <span className="min-w-0 flex-1 truncate font-bold">{f.name}</span>
