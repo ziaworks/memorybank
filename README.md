@@ -49,6 +49,10 @@ Create an app at <https://www.dropbox.com/developers/apps> (Scoped access, App f
 
 People without a Google account enter first name, last name and email, and get a sign-in link that never expires. They still need to be assigned on the admin page before they can upload. Links are sent with [Resend](https://resend.com): verify the domain `mail.zia.works` there (it gives you DNS records to add in Squarespace), create an API key with sending access, and set `RESEND_API_KEY`.
 
+### Sign-in help
+
+The sign-in email ends with "Click here to email support", which opens `/support`, a public page with name, email, phone and "Describe the issue" boxes. Sending it emails the request to `SUPPORT_EMAIL` (default: the first built-in admin), with a reply-to of the sender's address if they gave one. The address is never shown to the sender. The form has a hidden trap box and allows 3 requests per visitor per 10 minutes.
+
 ### Upload alerts
 
 Admins get one summary email each hour that files were uploaded (from any source: device, Google Drive, Dropbox) into a MemoryBank, the Admin Folder or Shared Documents. Nobody gets an email for their own uploads. When the browser reports a finished batch, the files are marked with hidden Drive properties (`alertState`); a Vercel cron job (`vercel.json`, every hour on the hour, `/api/cron/upload-digest`) then emails each admin what is waiting and marks it "sent", so each file is mentioned once. Each person and place gets a section listing up to 10 file names. Uploads into an admin's own MemoryBank are private, so the summary says only that files were added. Vercel Cron on the Hobby plan runs at most once a day, so hourly needs a Pro team. Setting `CRON_SECRET` in Vercel is optional extra protection: without it the job accepts only Vercel's cron agent. The emails use the same Resend key and sender as sign-in links (`RESEND_API_KEY`, `EMAIL_FROM`). Files the app makes itself, like signed releases, don't send one.

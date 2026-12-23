@@ -72,15 +72,26 @@ export function sendSignInEmail(to: string, url: string): Promise<void> {
   // to send someone else's text.
   const intro = "Use this link to sign in to MemoryBank.";
   const ignore = "If you did not ask for it, you can ignore this email.";
+  const help =
+    "If you have any problem signing in please click the link below to let us know and we will call you right back.";
+  // The help page is on the same site as the sign-in link, and shows no address.
+  const helpUrl = `${new URL(url).origin}/support`;
   return sendEmail({
     to,
     subject: "Your MemoryBank sign-in link",
-    text: `${intro}\n\n${url}\n\n${ignore}`,
-    html: `<p>${intro}</p><p><a href="${url}">Sign in to MemoryBank</a></p><p>${ignore}</p>`,
+    text: `${intro}\n\n${url}\n\n${ignore}\n\n${help}\n\nClick here to email support: ${helpUrl}`,
+    html: `<p>${intro}</p><p><a href="${url}">Sign in to MemoryBank</a></p><p>${ignore}</p><p>${help}</p><p><a href="${helpUrl}">Click here to email support</a></p>`,
   });
 }
 
-type Message = { to: string; subject: string; text: string; html: string };
+type Message = {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  /** Where a reply goes, if not to the sender. */
+  reply_to?: string;
+};
 
 const FROM = () => process.env.EMAIL_FROM || "MemoryBank <signin@mail.zia.works>";
 
